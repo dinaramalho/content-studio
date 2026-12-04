@@ -5,6 +5,11 @@ const nextConfig: NextConfig = {
   partialPrefetching: true,
   // sharp é nativo: não deve ser empacotado.
   serverExternalPackages: ["sharp"],
+  // A Revisão é o ecrã principal; o antigo Painel e as Ideias vivem agora em /criar.
+  redirects: async () => [
+    { source: "/", destination: "/conteudos", permanent: false },
+    { source: "/ideias", destination: "/criar", permanent: false },
+  ],
   // Fontes dos slides e skills são lidas do disco em runtime: incluí-las no deploy.
   outputFileTracingIncludes: {
     "/**": ["./assets/fonts/**", "./skills/**"],

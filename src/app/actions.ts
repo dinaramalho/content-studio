@@ -12,7 +12,7 @@ import { graph, publishOne } from '@/lib/publish'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { requireUser, supabaseServer } from '@/lib/supabase/server'
 import { lisbonLocalToUtc } from '@/lib/time'
-import { CHANNELS, PLATFORMS, slideSchema, type Brand, type ContentItem, type Publication } from '@/lib/types'
+import { CHANNELS, PLATFORMS, slideSchema, type Brand, type ContentItem, type Platform, type Publication } from '@/lib/types'
 
 export type ActionState = { ok: boolean; message: string } | null
 
@@ -26,7 +26,7 @@ export async function signIn(_: ActionState, formData: FormData): Promise<Action
   const supabase = await supabaseServer()
   const { error } = await supabase.auth.signInWithPassword({ email, password })
   if (error) return fail('Email ou palavra-passe errados.')
-  redirect('/')
+  redirect('/conteudos')
 }
 
 export async function signOut() {
@@ -296,12 +296,35 @@ export async function reviseWithAI(_: ActionState, formData: FormData): Promise<
 }
 
 // ─── Decidir ───────────────────────────────────────────────────────────────
-export async function approveContent(_: ActionState, formData: FormData): Promise<ActionState> {
+const DECISIONS = ['approve', 'schedule', 'publish'] as const
+
+/**
+ * Painel de decisão: aprova com o canal e as plataformas escolhidos e, conforme o botão,
+ * fica só aprovado, agenda para a hora escolhida ou publica já. Tudo num passo.
+ */
+export async function decideContent(_: ActionState, formData: FormData): Promise<ActionState> {
   const id = String(formData.get('id'))
+  const decision = z.enum(DECISIONS).catch('approve').parse(formData.get('decision'))
   const channel = z.enum(CHANNELS).safeParse(formData.get('channel'))
   if (!channel.success) return fail('Escolhe o canal: orgânico, pago ou ambos.')
-  const platforms = formData.getAll('platforms').map(String).filter((p) => (PLATFORMS as readonly string[]).includes(p))
+  const platforms = formData.getAll('platforms').map(String).filter((p): p is Platform => (PLATFORMS as readonly string[]).includes(p))
   if (channel.data !== 'paid' && platforms.length === 0) return fail('Escolhe pelo menos uma plataforma.')
+  if (channel.data === 'paid' && decision !== 'approve') return fail('Conteúdo só pago: a criação de campanhas chega na Fase 3.')
+
+  let when: Date | null = null
+  if (decision === 'schedule') {
+    const raw = String(formData.get('when') ?? '')
+    const local = raw === 'custom' ? String(formData.get('when_custom') ?? '') : raw
+    if (!local) return fail('Escolhe quando publicar.')
+    try {
+      when = lisbonLocalToUtc(local)
+    } catch {
+      return fail('Data inválida.')
+    }
+    if (when.getTime() < Date.now() - 60_000) return fail('Essa hora já passou. Usa "Publicar já".')
+  }
+
+  const results: Awaited<ReturnType<typeof publishOne>>[] = []
   try {
     const { supabase, item } = await loadItem(id)
     if (!EDITABLE.includes(item.status)) return fail('Este conteúdo já está agendado ou publicado.')
@@ -311,11 +334,28 @@ export async function approveContent(_: ActionState, formData: FormData): Promis
       .update({ status: 'approved', channel: channel.data, platforms, review_notes: '' })
       .eq('id', id)
     if (error) throw error
+
+    if (decision !== 'approve') {
+      assertSchedulable({ ...item, status: 'approved', channel: channel.data, platforms })
+      const { data: auth } = await supabase.auth.getUser()
+      await supabase.from('content_items').update({ status: 'scheduled' }).eq('id', id)
+      if (decision === 'schedule') {
+        await createPublications(id, auth.user!.id, platforms, when!, 'scheduled')
+      } else {
+        const pubs = await createPublications(id, auth.user!.id, platforms, new Date(), 'publishing')
+        for (const p of pubs) results.push(await publishOne({ ...p, attempts: 3 })) // sem novas tentativas automáticas
+      }
+    }
   } catch (e) {
     return fail(errMsg(e))
   }
   refresh()
-  return { ok: true, message: 'Aprovado.' }
+  if (decision === 'approve') return { ok: true, message: 'Aprovado.' }
+  if (decision === 'schedule') return { ok: true, message: 'Aprovado e agendado.' }
+  const failed = results.filter((r) => !r.ok)
+  return failed.length
+    ? fail(`Falhou em ${failed.map((f) => `${f.platform}: ${f.error}`).join(' · ')}`)
+    : { ok: true, message: 'Publicado.' }
 }
 
 export async function rejectContent(_: ActionState, formData: FormData): Promise<ActionState> {
@@ -364,44 +404,6 @@ function assertSchedulable(item: ContentItem) {
   if (item.status !== 'approved') throw new Error('Aprova o conteúdo antes de agendar.')
   if (item.channel === 'paid') throw new Error('Conteúdo só pago: a criação de campanhas chega na Fase 3.')
   if (item.asset_urls.length === 0) throw new Error('Não há slides renderizados.')
-}
-
-export async function scheduleContent(_: ActionState, formData: FormData): Promise<ActionState> {
-  const id = String(formData.get('id'))
-  const local = String(formData.get('when') ?? '')
-  try {
-    const when = lisbonLocalToUtc(local)
-    if (when.getTime() < Date.now() - 60_000) return fail('Essa hora já passou. Usa "Publicar agora".')
-    const { supabase, item } = await loadItem(id)
-    assertSchedulable(item)
-    const { data: auth } = await supabase.auth.getUser()
-    await createPublications(id, auth.user!.id, item.platforms, when, 'scheduled')
-    await supabase.from('content_items').update({ status: 'scheduled' }).eq('id', id)
-  } catch (e) {
-    return fail(errMsg(e))
-  }
-  refresh()
-  return { ok: true, message: 'Agendado.' }
-}
-
-export async function publishNow(_: ActionState, formData: FormData): Promise<ActionState> {
-  const id = String(formData.get('id'))
-  const results: Awaited<ReturnType<typeof publishOne>>[] = []
-  try {
-    const { supabase, item } = await loadItem(id)
-    assertSchedulable(item)
-    const { data: auth } = await supabase.auth.getUser()
-    await supabase.from('content_items').update({ status: 'scheduled' }).eq('id', id)
-    const pubs = await createPublications(id, auth.user!.id, item.platforms, new Date(), 'publishing')
-    for (const p of pubs) results.push(await publishOne({ ...p, attempts: 3 })) // sem novas tentativas automáticas
-  } catch (e) {
-    return fail(errMsg(e))
-  }
-  refresh()
-  const failed = results.filter((r) => !r.ok)
-  return failed.length
-    ? fail(`Falhou em ${failed.map((f) => `${f.platform}: ${f.error}`).join(' · ')}`)
-    : { ok: true, message: 'Publicado.' }
 }
 
 export async function cancelSchedule(formData: FormData) {

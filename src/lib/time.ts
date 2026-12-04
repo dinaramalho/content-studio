@@ -59,3 +59,41 @@ export function formatLisbon(iso: string | Date, withTime = true): string {
 export function daysAgoIso(days: number): string {
   return new Date(Date.now() - days * 86_400_000).toISOString()
 }
+
+export type Slot = { value: string; day: string; time: string }
+
+const WEEKDAYS = ['Dom.', 'Seg.', 'Ter.', 'Qua.', 'Qui.', 'Sex.', 'Sáb.']
+
+const SLOT_TIMES = [
+  [0, '19:00'],
+  [0, '21:00'],
+  [1, '12:30'],
+  [1, '19:00'],
+  [2, '12:30'],
+  [2, '19:00'],
+] as const
+
+/**
+ * Três horas próximas para agendar com um clique (hora de Lisboa), a pelo menos 30 min de agora.
+ * `value` vai direto para o formulário, no formato do <input type="datetime-local">.
+ */
+export function suggestSlots(now: Date, count = 3, timeZone = TIMEZONE): Slot[] {
+  const today = utcToLisbonLocal(now, timeZone).slice(0, 10)
+  const [y, m, d] = today.split('-').map(Number)
+  const minTime = now.getTime() + 30 * 60_000
+  const slots: Slot[] = []
+  for (const [offset, time] of SLOT_TIMES) {
+    const date = new Date(Date.UTC(y, m - 1, d + offset)).toISOString().slice(0, 10)
+    const value = `${date}T${time}`
+    if (lisbonLocalToUtc(value, timeZone).getTime() < minTime) continue
+    const day =
+      offset === 0
+        ? 'Hoje'
+        : offset === 1
+          ? 'Amanhã'
+          : WEEKDAYS[new Date(`${date}T12:00:00Z`).getUTCDay()]
+    slots.push({ value, day, time })
+    if (slots.length === count) break
+  }
+  return slots
+}

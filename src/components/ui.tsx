@@ -1,49 +1,78 @@
 import type { ReactNode } from 'react'
 import { CHANNEL_LABEL, STATUS_LABEL, type Channel, type ContentStatus } from '@/lib/types'
 
-export function PageHeader({ title, subtitle, children }: { title: string; subtitle?: string; children?: ReactNode }) {
+/** Cabeçalho das páginas de largura total (Criar, Calendário, Resultados, Marca). */
+export function PageHeader({ title, eyebrow, subtitle, children }: { title: string; eyebrow?: string; subtitle?: string; children?: ReactNode }) {
   return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+    <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
       <div>
-        <h1 className="font-serif text-3xl font-semibold">{title}</h1>
-        {subtitle ? <p className="mt-1 text-sm text-stone-500">{subtitle}</p> : null}
+        {eyebrow ? <p className="text-muted">{eyebrow}</p> : null}
+        <h1 className="mt-1 font-serif text-[42px] leading-none tracking-tight">{title}</h1>
+        {subtitle ? <p className="mt-2 text-muted">{subtitle}</p> : null}
       </div>
       {children}
     </div>
   )
 }
 
-export function Skeleton({ className = 'h-40' }: { className?: string }) {
-  return <div className={`animate-pulse rounded-xl bg-soft ${className}`} />
+/** Contentor das páginas de largura total. */
+export function Page({ children, narrow = false }: { children: ReactNode; narrow?: boolean }) {
+  return <div className={`mx-auto px-5 py-8 md:px-12 md:py-10 ${narrow ? 'max-w-3xl' : 'max-w-6xl'}`}>{children}</div>
 }
 
-const STATUS_STYLE: Record<ContentStatus, string> = {
-  draft: 'bg-amber-100 text-amber-800',
-  approved: 'bg-sky-100 text-sky-800',
-  scheduled: 'bg-violet-100 text-violet-800',
-  published: 'bg-emerald-100 text-emerald-800',
-  rejected: 'bg-stone-200 text-stone-600',
-  failed: 'bg-red-100 text-red-800',
+export function Skeleton({ className = 'h-40' }: { className?: string }) {
+  return <div className={`animate-pulse rounded-2xl bg-line/60 ${className}`} />
+}
+
+export const STATUS_STYLE: Record<ContentStatus, string> = {
+  draft: 'bg-[#fff3c9] text-[#85600a]',
+  approved: 'bg-[#e3f1fb] text-[#145b8a]',
+  scheduled: 'bg-[#efe9fd] text-[#5b33b8]',
+  published: 'bg-[#e5f4ea] text-[#1d6b39]',
+  rejected: 'bg-[#ebe9e4] text-[#5f5b54]',
+  failed: 'bg-[#fde4e1] text-[#a3261b]',
 }
 export function StatusBadge({ status }: { status: ContentStatus }) {
   return <span className={`badge ${STATUS_STYLE[status]}`}>{STATUS_LABEL[status]}</span>
 }
 
-const CHANNEL_STYLE: Record<Channel, string> = {
-  organic: 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200',
-  paid: 'bg-orange-50 text-orange-700 ring-1 ring-orange-200',
-  both: 'bg-blue-50 text-blue-700 ring-1 ring-blue-200',
+export const CHANNEL_STYLE: Record<Channel, string> = {
+  organic: 'bg-[#e5f4ea] text-[#1d6b39]',
+  paid: 'bg-[#fdebdc] text-[#a24a12]',
+  both: 'bg-accent-soft text-accent',
 }
-const CHANNEL_DOT: Record<Channel, string> = { organic: '🟢', paid: '🟠', both: '🔵' }
 export function ChannelBadge({ channel, prefix }: { channel: Channel; prefix?: string }) {
   return (
     <span className={`badge ${CHANNEL_STYLE[channel]}`}>
-      {CHANNEL_DOT[channel]} {prefix}
-      {CHANNEL_LABEL[channel]}
+      {prefix}
+      {prefix ? CHANNEL_LABEL[channel].toLowerCase() : CHANNEL_LABEL[channel]}
     </span>
   )
 }
 
 export function Empty({ children }: { children: ReactNode }) {
-  return <div className="card p-8 text-center text-sm text-stone-500">{children}</div>
+  return <div className="card p-10 text-center text-muted">{children}</div>
+}
+
+/** Mensagem do Claude (sugestão de canal, explicações). */
+export function ClaudeNote({ title, children }: { title: ReactNode; children: ReactNode }) {
+  return (
+    <div className="rounded-[14px] rounded-bl-[4px] bg-paper p-3.5 text-[13.5px] leading-relaxed">
+      <div className="mb-1.5 flex items-center gap-2 text-[13px] font-semibold">
+        <span className="grid size-5 place-items-center rounded-md bg-claude text-[11px] text-white">C</span>
+        {title}
+      </div>
+      {children}
+    </div>
+  )
+}
+
+/** Título de secção numerado do painel de decisão. */
+export function StepTitle({ n, children }: { n?: number; children: ReactNode }) {
+  return (
+    <h3 className="mb-2.5 flex items-center gap-2 text-[11.5px] font-semibold uppercase tracking-[0.1em] text-muted">
+      {n ? <span className="grid size-5 place-items-center rounded-full bg-ink text-[11px] tracking-normal text-white">{n}</span> : null}
+      {children}
+    </h3>
+  )
 }

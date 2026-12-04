@@ -35,7 +35,7 @@ export function SlidesEditor({ initial, disabled }: { initial: Slide[]; disabled
       {slides.map((s, i) => (
         <div key={i} className="rounded-lg border border-line bg-soft/50 p-3">
           <div className="mb-2 flex items-center gap-2">
-            <span className="text-xs font-semibold text-stone-500">{i + 1}</span>
+            <span className="text-xs font-semibold text-muted">{i + 1}</span>
             <select
               className="rounded-md border border-line bg-white px-2 py-1 text-xs"
               value={s.kind}
@@ -76,7 +76,7 @@ export function SlidesEditor({ initial, disabled }: { initial: Slide[]; disabled
             onChange={(e) => update(i, { body: e.target.value })}
             placeholder="Texto (opcional)"
           />
-          <p className="mt-1 text-right text-[11px] text-stone-400">
+          <p className="mt-1 text-right text-[11px] text-faint">
             {s.heading.length}/120 · {s.body.length}/320
           </p>
         </div>
