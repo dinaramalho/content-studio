@@ -66,6 +66,12 @@ Entra na app → **Marca**. Preenche tom de voz, público, pilares, oferta, CTA 
 
 ## Desenvolvimento
 
+### No Paradev
+O ficheiro `.paradev/config.json` já está configurado: cada workspace novo corre `npm install` e copia o `.env.local`
+da pasta principal do repositório; o botão **Run** arranca `npm run dev`. Basta criares o `.env.local` uma vez, na pasta principal.
+
+### Comandos
+
 ```bash
 npm install
 npm run dev              # http://localhost:3000

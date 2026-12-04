@@ -1,0 +1,7 @@
+{
+  "setup": [
+    "npm install",
+    "if [ -f \"$PARADEV_ROOT_PATH/.env.local\" ]; then cp \"$PARADEV_ROOT_PATH/.env.local\" .env.local; else echo 'Aviso: cria .env.local na pasta principal do repositório (ver .env.example)'; fi"
+  ],
+  "run": ["npm run dev"]
+}
