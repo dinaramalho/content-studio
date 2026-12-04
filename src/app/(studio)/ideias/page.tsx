@@ -1,6 +1,7 @@
 import { Suspense } from 'react'
 import { addIdea, discardIdea, generateFromIdea } from '@/app/actions'
 import { ActionForm, SubmitButton } from '@/components/forms'
+import { IntentPicker } from '@/components/intent-picker'
 import { Empty, PageHeader, Skeleton } from '@/components/ui'
 import { getActiveBrand } from '@/lib/data'
 import { supabaseServer } from '@/lib/supabase/server'
@@ -40,8 +41,9 @@ async function Ideas() {
                 </div>
               </div>
               <div className="mt-3 flex flex-wrap items-center gap-2">
-                <ActionForm action={generateFromIdea} className="flex flex-wrap gap-2">
+                <ActionForm action={generateFromIdea} className="flex flex-wrap items-center gap-2">
                   <input type="hidden" name="idea_id" value={idea.id} />
+                  <IntentPicker compact />
                   <SubmitButton name="format" value="carousel" pendingText="A gerar (≈30 s)…">Gerar carrossel</SubmitButton>
                   <SubmitButton name="format" value="single_image" className="btn-ghost" pendingText="A gerar…">Imagem única</SubmitButton>
                 </ActionForm>

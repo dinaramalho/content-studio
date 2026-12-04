@@ -5,9 +5,9 @@ const nextConfig: NextConfig = {
   partialPrefetching: true,
   // sharp é nativo: não deve ser empacotado.
   serverExternalPackages: ["sharp"],
-  // As fontes dos slides são lidas do disco em runtime: incluí-las no deploy.
+  // Fontes dos slides e skills são lidas do disco em runtime: incluí-las no deploy.
   outputFileTracingIncludes: {
-    "/**": ["./assets/fonts/**"],
+    "/**": ["./assets/fonts/**", "./skills/**"],
   },
   turbopack: {
     rules: {

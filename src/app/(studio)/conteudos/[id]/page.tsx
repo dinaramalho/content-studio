@@ -14,6 +14,7 @@ import {
 import { ActionForm, SubmitButton } from '@/components/forms'
 import { SlidesEditor } from '@/components/slides-editor'
 import { ChannelBadge, Skeleton, StatusBadge } from '@/components/ui'
+import { INTENT_LABEL } from '@/lib/ai/skills'
 import { supabaseServer } from '@/lib/supabase/server'
 import { formatLisbon, utcToLisbonLocal } from '@/lib/time'
 import { buildCaption, CHANNEL_LABEL, CHANNELS, type Brand, type ContentItem, type Publication } from '@/lib/types'
@@ -58,6 +59,18 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
           {item.brand.name} · criado {formatLisbon(item.created_at)}
           {item.model ? ` · ${item.model}` : ''}
         </span>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2 text-xs text-stone-500">
+        <span className="badge bg-soft text-stone-700">{INTENT_LABEL[item.intent]}</span>
+        {item.skills_used.length ? (
+          <>
+            <span>Skills usadas:</span>
+            {item.skills_used.map((s) => (
+              <code key={s} className="rounded bg-soft px-1.5 py-0.5 text-[11px] text-stone-700">{s}</code>
+            ))}
+          </>
+        ) : null}
       </div>
 
       <h1 className="font-serif text-2xl font-semibold">{item.hook}</h1>

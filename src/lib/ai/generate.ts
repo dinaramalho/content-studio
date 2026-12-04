@@ -3,6 +3,7 @@ import Anthropic from '@anthropic-ai/sdk'
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod'
 import { z } from 'zod'
 import { env } from '@/lib/env'
+import { loadSkills, type Intent } from '@/lib/ai/skills'
 import type { Brand, Channel, Slide } from '@/lib/types'
 
 // Esquema pedido ao modelo (sem limites numéricos: são aplicados depois, em normalize()).
@@ -33,10 +34,13 @@ export type GeneratedContent = {
   suggested_channel: Channel
   rationale: string
   model: string
+  skills: string[]
 }
 
 export type GenerateInput = {
   brand: Brand
+  /** orgânico = valor/partilha para crescer; pago = criativo de anúncio centrado na oferta. */
+  intent: Intent
   format: 'carousel' | 'single_image'
   idea: { title: string; notes: string; source_url?: string | null }
   learnings: string[]
@@ -46,7 +50,7 @@ export type GenerateInput = {
 }
 
 export function buildPrompt(input: GenerateInput): { system: string; user: string } {
-  const { brand, format, idea, learnings, recentHooks, revision } = input
+  const { brand, format, idea, learnings, recentHooks, revision, intent } = input
   const slideRule =
     format === 'carousel'
       ? 'Formato: carrossel de Instagram com 5 a 8 slides (1 capa, 3-6 de conteúdo, 1 CTA). Cada slide deve fazer sentido sozinho e puxar para o seguinte.'
@@ -70,7 +74,13 @@ export function buildPrompt(input: GenerateInput): { system: string; user: strin
     '- "both": conteúdo de valor com forte potencial de partilha que pode ser promovido se performar bem.',
   ].join('\n')
 
+  const intentRule =
+    intent === 'paid'
+      ? 'Objetivo: CRIATIVO DE ANÚNCIO (Meta). Escreve para quem ainda não conhece a marca: gancho que pára o scroll nos primeiros segundos, um único ângulo claro, prova concreta, CTA direto ligado à oferta. Usa os playbooks ad-creative/ads. O canal sugerido deve ser "paid" ou "both".'
+      : 'Objetivo: CONTEÚDO ORGÂNICO. Valor real que dê vontade de guardar e partilhar; o CTA é leve (guardar, partilhar, seguir, ou a oferta só no fim). Usa o playbook social (estruturas de carrossel e ganchos).'
+
   const user = [
+    intentRule,
     slideRule,
     '',
     `Ideia: ${idea.title}`,
@@ -101,7 +111,7 @@ export function buildPrompt(input: GenerateInput): { system: string; user: strin
 }
 
 /** Aplica limites e garante a estrutura capa → conteúdo → CTA. */
-export function normalize(raw: z.infer<typeof outputSchema>, format: 'carousel' | 'single_image'): Omit<GeneratedContent, 'model'> {
+export function normalize(raw: z.infer<typeof outputSchema>, format: 'carousel' | 'single_image'): Omit<GeneratedContent, 'model' | 'skills'> {
   const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s).trim()
   let slides: Slide[] = raw.slides
     .filter((s) => s.heading.trim() || s.body.trim())
@@ -138,11 +148,16 @@ export async function generateContent(input: GenerateInput): Promise<GeneratedCo
   const e = env()
   const client = new Anthropic({ apiKey: e.ANTHROPIC_API_KEY })
   const { system, user } = buildPrompt(input)
+  const playbooks = await loadSkills(input.intent)
 
   const message = await client.messages.parse({
     model: e.ANTHROPIC_MODEL,
     max_tokens: 4000,
-    system,
+    // Playbooks primeiro e em cache (iguais entre marcas e pedidos); depois o contexto da marca.
+    system: [
+      { type: 'text', text: playbooks.text, cache_control: { type: 'ephemeral' } },
+      { type: 'text', text: system },
+    ],
     messages: [{ role: 'user', content: user }],
     output_config: { format: zodOutputFormat(outputSchema) },
   })
@@ -150,5 +165,5 @@ export async function generateContent(input: GenerateInput): Promise<GeneratedCo
   if (!message.parsed_output) {
     throw new Error(`O modelo não devolveu um resultado válido (stop_reason: ${message.stop_reason}).`)
   }
-  return { ...normalize(message.parsed_output, input.format), model: e.ANTHROPIC_MODEL }
+  return { ...normalize(message.parsed_output, input.format), model: e.ANTHROPIC_MODEL, skills: playbooks.skills }
 }

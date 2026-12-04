@@ -43,7 +43,7 @@ describe('normalize', () => {
 describe('prompt', () => {
   it('pede PT-PT e inclui aprendizagens e pedido de revisão', () => {
     const { system, user } = buildPrompt({
-      brand, format: 'carousel', idea: { title: 'Medo de palco', notes: '' }, learnings: ['Sem promessas de prazos'], recentHooks: [],
+      brand, intent: 'organic', format: 'carousel', idea: { title: 'Medo de palco', notes: '' }, learnings: ['Sem promessas de prazos'], recentHooks: [],
       revision: { previous: { hook: 'h', slides: [{ kind: 'cover', heading: 'x', body: '' }], caption: 'c' }, instructions: 'mais curto' },
     })
     expect(system).toMatch(/PT-PT/)
@@ -73,5 +73,13 @@ describe('estatísticas', () => {
     expect(weightedEngagement({ reach: 0, saves: 1, shares: 1, comments: 1, likes: 1 })).toBeNull()
     expect(isBoostCandidate(5, 4, 5)).toBe(true)
     expect(isBoostCandidate(5, 4, 4)).toBe(false)
+  })
+})
+
+describe('intenção no prompt', () => {
+  it('pago pede criativo de anúncio, orgânico pede valor para guardar/partilhar', () => {
+    const base = { brand, format: 'carousel' as const, idea: { title: 'x', notes: '' }, learnings: [], recentHooks: [] }
+    expect(buildPrompt({ ...base, intent: 'paid' }).user).toMatch(/ANÚNCIO/)
+    expect(buildPrompt({ ...base, intent: 'organic' }).user).toMatch(/ORGÂNICO/)
   })
 })

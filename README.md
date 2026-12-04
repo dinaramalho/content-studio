@@ -5,7 +5,7 @@ A tua plataforma para **criar conteúdos com o Claude, revê-los, decidir se vã
 Stack: Next.js 16 (App Router) · Supabase (Postgres, Auth, Storage, Cron) · Anthropic API · Meta Graph API · Vercel.
 
 ```
-Ideia ──► Claude gera (gancho, slides, legenda, hashtags, canal sugerido)
+Ideia + intenção (orgânico | pago) ──► Claude gera com as skills certas (gancho, slides, legenda, hashtags, canal sugerido)
       ──► Slides renderizados em JPEG 1080×1350 com as cores da marca
       ──► Revisão: editar · pedir alterações ao Claude · rejeitar (vira aprendizagem)
       ──► Decidir canal: 🟢 orgânico · 🟠 pago · 🔵 ambos
@@ -29,7 +29,7 @@ Ideia ──► Claude gera (gancho, slides, legenda, hashtags, canal sugerido)
 
 ### 1. Supabase
 1. Cria um projeto em [supabase.com](https://supabase.com) (região UE).
-2. **SQL Editor** → cola e corre `supabase/migrations/0001_init.sql`.
+2. **SQL Editor** → cola e corre, por ordem, `supabase/migrations/0001_init.sql` e `0002_skills.sql`.
 3. **Authentication → Users → Add user**: cria o teu utilizador (email + palavra-passe).
 4. **Authentication → Sign In / Providers**: desliga *Allow new users to sign up*.
 5. **Project Settings → API**: copia o URL, a *publishable key* e a *secret key*.
@@ -78,6 +78,17 @@ Para testar os endpoints de cron localmente:
 ```bash
 curl -X POST http://localhost:3000/api/cron/publish -H "Authorization: Bearer $CRON_SECRET"
 ```
+
+## Skills
+
+As skills de marketing (`social`, `copywriting`, `ad-creative`, `ads`, de coreyhaines31/marketingskills, MIT) estão em `skills/`:
+
+- **Na app**: ao gerar, escolhes a intenção. *Orgânico* usa `social` + `copywriting`; *pago* usa `ad-creative` + `ads` + `copywriting`.
+  Os playbooks vão num bloco de sistema com prompt caching. Cada conteúdo mostra que skills foram usadas.
+  O mapa está em `src/lib/ai/skills.ts` (`SKILL_SETS`).
+- **No Claude Code**: `.claude/skills` aponta para `skills/`, por isso as mesmas skills estão disponíveis ao trabalhar no projeto.
+
+Detalhes e como atualizar: `skills/README.md`.
 
 ## Notas técnicas
 

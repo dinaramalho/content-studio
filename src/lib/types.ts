@@ -44,6 +44,8 @@ export type ContentItem = {
   brand_id: string
   idea_id: string | null
   format: 'carousel' | 'single_image'
+  intent: 'organic' | 'paid'
+  skills_used: string[]
   hook: string
   caption: string
   hashtags: string[]

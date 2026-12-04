@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation'
 import { refresh } from 'next/cache'
 import { z } from 'zod'
 import { generateContent } from '@/lib/ai/generate'
+import { INTENTS, type Intent } from '@/lib/ai/skills'
 import { renderAndUpload } from '@/lib/assets'
 import { BRAND_COOKIE, getLearnings, getRecentHooks } from '@/lib/data'
 import { graph, publishOne } from '@/lib/publish'
@@ -151,6 +152,8 @@ async function loadBrand(brandId: string): Promise<Brand> {
 /** Gera um conteúdo a partir de uma ideia (existente ou escrita na hora) e abre-o para revisão. */
 export async function generateFromIdea(_: ActionState, formData: FormData): Promise<ActionState> {
   const format = formData.get('format') === 'single_image' ? 'single_image' : 'carousel'
+  const intentRaw = String(formData.get('intent') ?? 'organic')
+  const intent: Intent = (INTENTS as readonly string[]).includes(intentRaw) ? (intentRaw as Intent) : 'organic'
   let newId: string
   try {
     const { supabase } = await requireUser()
@@ -174,7 +177,7 @@ export async function generateFromIdea(_: ActionState, formData: FormData): Prom
 
     const brand = await loadBrand(brandId)
     const [learnings, recentHooks] = await Promise.all([getLearnings(brand.id), getRecentHooks(brand.id)])
-    const gen = await generateContent({ brand, format, idea, learnings, recentHooks })
+    const gen = await generateContent({ brand, intent, format, idea, learnings, recentHooks })
 
     const { data: item, error } = await supabase
       .from('content_items')
@@ -182,6 +185,8 @@ export async function generateFromIdea(_: ActionState, formData: FormData): Prom
         brand_id: brand.id,
         idea_id: ideaId,
         format,
+        intent,
+        skills_used: gen.skills,
         hook: gen.hook,
         caption: gen.caption,
         hashtags: gen.hashtags,
@@ -258,6 +263,7 @@ export async function reviseWithAI(_: ActionState, formData: FormData): Promise<
     const [learnings, recentHooks] = await Promise.all([getLearnings(item.brand.id), getRecentHooks(item.brand.id)])
     const gen = await generateContent({
       brand: item.brand,
+      intent: item.intent,
       format: item.format,
       idea,
       learnings,
@@ -275,6 +281,7 @@ export async function reviseWithAI(_: ActionState, formData: FormData): Promise<
         rationale: gen.rationale,
         suggested_channel: gen.suggested_channel,
         model: gen.model,
+        skills_used: gen.skills,
         status: 'draft',
         asset_urls: urls,
         rendered_at: new Date().toISOString(),
