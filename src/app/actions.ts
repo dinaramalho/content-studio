@@ -12,7 +12,8 @@ import { graph, publishOne } from '@/lib/publish'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { requireUser, supabaseServer } from '@/lib/supabase/server'
 import { lisbonLocalToUtc } from '@/lib/time'
-import { CHANNELS, PLATFORMS, slideSchema, type Brand, type ContentItem, type Platform, type Publication } from '@/lib/types'
+import { env } from '@/lib/env'
+import { CHANNELS, METRIC_AGES, PLATFORMS, parseManualMetrics, slideSchema, type Brand, type ContentItem, type Platform, type Publication, type PublishMethod } from '@/lib/types'
 
 export type ActionState = { ok: boolean; message: string } | null
 
@@ -326,6 +327,7 @@ export async function decideContent(_: ActionState, formData: FormData): Promise
     if (when.getTime() < Date.now() - 60_000) return fail('Essa hora já passou. Usa "Publicar já".')
   }
 
+  const manual = env().PUBLISH_MODE === 'manual'
   const results: Awaited<ReturnType<typeof publishOne>>[] = []
   try {
     const { supabase, user, item } = await loadItem(id)
@@ -342,10 +344,13 @@ export async function decideContent(_: ActionState, formData: FormData): Promise
     if (decision !== 'approve') {
       assertSchedulable({ ...item, ...approval, status: 'approved', channel: channel.data, platforms })
       await supabase.from('content_items').update({ status: 'scheduled' }).eq('id', id)
-      if (decision === 'schedule') {
-        await createPublications(id, user.id, platforms, when!, 'scheduled')
+      if (manual) {
+        // Publicação manual: a hora é um lembrete; quem publica é a pessoa ("Publicar à mão").
+        await createPublications(id, user.id, platforms, when ?? new Date(), 'scheduled', 'manual')
+      } else if (decision === 'schedule') {
+        await createPublications(id, user.id, platforms, when!, 'scheduled', 'api')
       } else {
-        const pubs = await createPublications(id, user.id, platforms, new Date(), 'publishing')
+        const pubs = await createPublications(id, user.id, platforms, new Date(), 'publishing', 'api')
         for (const p of pubs) results.push(await publishOne({ ...p, attempts: 3 })) // sem novas tentativas automáticas
       }
     }
@@ -354,6 +359,12 @@ export async function decideContent(_: ActionState, formData: FormData): Promise
   }
   refresh()
   if (decision === 'approve') return { ok: true, message: 'Aprovado.' }
+  if (manual) {
+    return {
+      ok: true,
+      message: decision === 'schedule' ? 'Aprovado e agendado. Na hora aparece um aviso para publicares.' : 'Aprovado. Segue os passos em "Publicar à mão".',
+    }
+  }
   if (decision === 'schedule') return { ok: true, message: 'Aprovado e agendado.' }
   const failed = results.filter((r) => !r.ok)
   return failed.length
@@ -383,12 +394,20 @@ export async function rejectContent(_: ActionState, formData: FormData): Promise
 }
 
 // ─── Agendar / publicar ────────────────────────────────────────────────────
-async function createPublications(itemId: string, ownerId: string, platforms: string[], when: Date, status: Publication['status']) {
+async function createPublications(
+  itemId: string,
+  ownerId: string,
+  platforms: string[],
+  when: Date,
+  status: Publication['status'],
+  method: PublishMethod,
+) {
   const admin = supabaseAdmin()
   const rows = platforms.map((platform) => ({
     owner_id: ownerId,
     content_item_id: itemId,
     platform,
+    method,
     status,
     scheduled_at: when.toISOString(),
     attempts: 0,
@@ -441,6 +460,100 @@ export async function cancelSchedule(formData: FormData) {
     .in('status', ['publishing', 'published'])
   if (!left?.length) await supabase.from('content_items').update({ status: 'approved' }).eq('id', id)
   refresh()
+}
+
+// ─── Publicação manual ─────────────────────────────────────────────────────
+/** O conteúdo fica "publicado" quando todas as publicações (não canceladas) estão publicadas. */
+async function syncManualStatus(supabase: Awaited<ReturnType<typeof requireUser>>['supabase'], itemId: string) {
+  const { data } = await supabase.from('publications').select('status').eq('content_item_id', itemId).neq('status', 'cancelled')
+  const statuses = (data ?? []).map((p) => p.status as Publication['status'])
+  const status: ContentItem['status'] = statuses.length && statuses.every((s) => s === 'published') ? 'published' : 'scheduled'
+  await supabase.from('content_items').update({ status }).eq('id', itemId)
+}
+
+/** A pessoa publicou à mão no Instagram/Facebook: regista quando e (opcional) o link do post. */
+export async function markPublished(_: ActionState, formData: FormData): Promise<ActionState> {
+  const pubId = String(formData.get('publication_id'))
+  const permalink = String(formData.get('permalink') ?? '').trim()
+  if (permalink && !/^https:\/\/(www\.)?(instagram\.com|facebook\.com|fb\.com|m\.facebook\.com)\//.test(permalink)) {
+    return fail('O link tem de ser de instagram.com ou facebook.com (ou deixa vazio).')
+  }
+  const rawWhen = String(formData.get('published_at') ?? '')
+  let publishedAt = new Date()
+  if (rawWhen) {
+    try {
+      publishedAt = lisbonLocalToUtc(rawWhen)
+    } catch {
+      return fail('Data inválida.')
+    }
+    if (publishedAt.getTime() > Date.now() + 5 * 60_000) return fail('A data de publicação não pode ser no futuro.')
+  }
+  try {
+    const { supabase } = await requireUser()
+    // RLS: só atualiza publicações da própria utilizadora.
+    const { data, error } = await supabase
+      .from('publications')
+      .update({ status: 'published', published_at: publishedAt.toISOString(), permalink: permalink || null, last_error: null })
+      .eq('id', pubId)
+      .eq('method', 'manual')
+      .in('status', ['scheduled', 'failed', 'published'])
+      .select('content_item_id')
+      .maybeSingle()
+    if (error) throw error
+    if (!data) return fail('Publicação não encontrada.')
+    await syncManualStatus(supabase, data.content_item_id)
+  } catch (e) {
+    return fail(errMsg(e))
+  }
+  refresh()
+  return { ok: true, message: 'Marcado como publicado.' }
+}
+
+/** Desfaz "Marcar como publicado" (ex.: clique por engano). */
+export async function unmarkPublished(formData: FormData) {
+  const pubId = String(formData.get('publication_id'))
+  const { supabase } = await requireUser()
+  const { data } = await supabase
+    .from('publications')
+    .update({ status: 'scheduled', published_at: null, permalink: null })
+    .eq('id', pubId)
+    .eq('method', 'manual')
+    .eq('status', 'published')
+    .select('content_item_id')
+    .maybeSingle()
+  if (data) await syncManualStatus(supabase, data.content_item_id)
+  refresh()
+}
+
+/** Métricas registadas à mão num checkpoint. Campo vazio = "sem dados" (fica de fora), nunca 0. */
+export async function saveManualMetrics(_: ActionState, formData: FormData): Promise<ActionState> {
+  const pubId = String(formData.get('publication_id'))
+  const age = z.enum(METRIC_AGES).safeParse(formData.get('age'))
+  if (!age.success) return fail('Escolhe o momento (24h, 48h, 7 dias ou 30 dias).')
+  let metrics: Record<string, number> | null
+  try {
+    metrics = parseManualMetrics((k) => formData.get(k) as string | null)
+  } catch (e) {
+    return fail(errMsg(e))
+  }
+  if (!metrics) return fail('Preenche pelo menos uma métrica.')
+  try {
+    const { supabase, user } = await requireUser()
+    const { data: pub } = await supabase.from('publications').select('id, status').eq('id', pubId).maybeSingle()
+    if (!pub) return fail('Publicação não encontrada.')
+    if (pub.status !== 'published') return fail('Marca primeiro como publicado.')
+    const { error } = await supabase
+      .from('metric_snapshots')
+      .upsert(
+        { owner_id: user.id, publication_id: pubId, age: age.data, metrics, source: 'manual', error: null, captured_at: new Date().toISOString() },
+        { onConflict: 'publication_id,age' },
+      )
+    if (error) throw error
+  } catch (e) {
+    return fail(errMsg(e))
+  }
+  refresh()
+  return { ok: true, message: `Métricas de ${age.data} guardadas.` }
 }
 
 export async function backToDraft(formData: FormData) {

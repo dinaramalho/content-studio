@@ -14,15 +14,15 @@ Spec: [SPEC-meta.md](SPEC-meta.md). Marca `[x]` só quando estiver feito **e** c
 
 ## Fase 2 — Publicação manual
 
-- [ ] Modo de publicação `manual` (por omissão) vs `api`; o cron só publica e só recolhe métricas das publicações `api`
-- [ ] "Publicar à mão": descarregar os slides (ZIP ou um a um), copiar legenda + hashtags, abrir o Instagram/Facebook
-- [ ] "Marcar como publicado" por plataforma, com link do post opcional
-- [ ] Agendar = lembrete: a hora fica no calendário e o estúdio avisa quando chega
+- [x] Modo de publicação `manual` (por omissão) vs `api`; o cron só publica e só recolhe métricas das publicações `api` (migração 0005, `PUBLISH_MODE`)
+- [x] "Publicar à mão": descarregar os slides (ZIP ou um a um), copiar legenda + hashtags, abrir o Instagram/Facebook
+- [x] "Marcar como publicado" por plataforma, com link do post opcional (e desfazer)
+- [x] Agendar = lembrete: a hora fica no calendário e o estúdio avisa quando chega
 - [ ] UTM nos links da legenda
 
 ## Fase 3 — Métricas manuais e painéis
 
-- [ ] Registar métricas à mão por checkpoint (24h / 48h / 7d / 30d): `views`, alcance, gostos, comentários, guardados, partilhas — campo vazio = "sem dados", nunca 0
+- [x] Registar métricas à mão por checkpoint (24h / 48h / 7d / 30d): `views`, alcance, gostos, comentários, guardados, partilhas — campo vazio = "sem dados", nunca 0
 - [x] Snapshots com campo `age` em `metric_snapshots` (`jsonb`)
 - [ ] Painel por post
 - [ ] Painel inicial: semana, próximos posts, por publicar, desempenho

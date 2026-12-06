@@ -60,7 +60,7 @@ async function Results() {
     const latest: Latest | undefined = all.sort((a, b) => b.collected_at.localeCompare(a.collected_at))[0]
     return { ...r, latest, score: latest ? weightedEngagement(latest) : null }
   })
-  if (rows.length === 0) return <Empty>Ainda não há publicações no Instagram com métricas (são recolhidas ~24 h depois de publicar).</Empty>
+  if (rows.length === 0) return <Empty>Ainda não há publicações no Instagram. Depois de publicares, marca o conteúdo como publicado e regista as métricas à mão (24h, 48h, 7 dias).</Empty>
 
   const withData = rows.filter((r) => r.latest)
   const medReach = median(withData.map((r) => r.latest!.reach ?? NaN))

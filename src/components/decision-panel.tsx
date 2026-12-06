@@ -22,6 +22,7 @@ export function DecisionPanel({
   initialChannel,
   suggested,
   platforms,
+  manual,
   slots,
   customDefault,
 }: {
@@ -30,6 +31,8 @@ export function DecisionPanel({
   initialChannel: Channel
   suggested: Channel | null
   platforms: Platform[]
+  /** Publicação manual: agendar é um lembrete e "publicar já" abre os passos para publicar à mão. */
+  manual: boolean
   slots: Slot[]
   customDefault: string
 }) {
@@ -88,6 +91,9 @@ export function DecisionPanel({
         <>
           <div>
             <StepTitle n={3}>Quando</StepTitle>
+            {manual ? (
+              <p className="-mt-1 mb-2 text-[12px] text-muted">Publicas tu: na hora escolhida aparece um aviso no estúdio.</p>
+            ) : null}
             <div className="grid grid-cols-3 gap-1.5">
               {slots.map((s) => (
                 <label key={s.value} className="choice px-2.5 py-2">
@@ -112,11 +118,11 @@ export function DecisionPanel({
 
           <div>
             <SubmitButton name="decision" value="schedule" className="btn-primary w-full py-3.5 text-[14.5px]" pendingText="A agendar…">
-              Aprovar e agendar{chosen ? ` · ${chosen.day.toLowerCase()} ${chosen.time}` : ''}
+              {manual ? 'Aprovar e lembrar' : 'Aprovar e agendar'}{chosen ? ` · ${chosen.day.toLowerCase()} ${chosen.time}` : ''}
             </SubmitButton>
             <div className="mt-2 grid grid-cols-2 gap-1.5">
-              <SubmitButton name="decision" value="publish" className="btn-ghost text-[13px] text-muted" pendingText="A publicar…">
-                Publicar já
+              <SubmitButton name="decision" value="publish" className="btn-ghost text-[13px] text-muted" pendingText={manual ? 'A preparar…' : 'A publicar…'}>
+                {manual ? 'Publicar já (à mão)' : 'Publicar já'}
               </SubmitButton>
               <SubmitButton name="decision" value="approve" className="btn-ghost text-[13px] text-muted" pendingText="A aprovar…">
                 {approved ? 'Atualizar decisão' : 'Só aprovar'}
