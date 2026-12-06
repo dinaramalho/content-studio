@@ -8,7 +8,8 @@ import { generateContent } from '@/lib/ai/generate'
 import { INTENTS, type Intent } from '@/lib/ai/skills'
 import { renderAndUpload } from '@/lib/assets'
 import { BRAND_COOKIE, getLearnings, getRecentHooks } from '@/lib/data'
-import { graph, publishOne } from '@/lib/publish'
+import { publishOne } from '@/lib/publish'
+import { accountIdsFor, connectFromServerToken, describePages } from '@/lib/accounts'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { requireUser, supabaseServer } from '@/lib/supabase/server'
 import { lisbonLocalToUtc } from '@/lib/time'
@@ -383,12 +384,20 @@ export async function rejectContent(_: ActionState, formData: FormData): Promise
 }
 
 // ─── Agendar / publicar ────────────────────────────────────────────────────
-async function createPublications(itemId: string, ownerId: string, platforms: string[], when: Date, status: Publication['status']) {
+async function createPublications(itemId: string, ownerId: string, platforms: Platform[], when: Date, status: Publication['status']) {
   const admin = supabaseAdmin()
+  const { data: item, error: itemErr } = await admin.from('content_items').select('brand_id').eq('id', itemId).single()
+  if (itemErr || !item) throw new Error('Conteúdo não encontrado.')
+  const accountIds = await accountIdsFor(item.brand_id)
+  const missing = platforms.filter((p) => !accountIds[p])
+  if (missing.length) {
+    throw new Error(`Liga primeiro a conta de ${missing.map((p) => (p === 'instagram' ? 'Instagram' : 'Facebook')).join(' e ')} em Marca → Ligações à Meta.`)
+  }
   const rows = platforms.map((platform) => ({
     owner_id: ownerId,
     content_item_id: itemId,
     platform,
+    account_id: accountIds[platform]!,
     status,
     scheduled_at: when.toISOString(),
     attempts: 0,
@@ -454,22 +463,23 @@ export async function backToDraft(formData: FormData) {
   refresh()
 }
 
-// ─── Meta: descobrir IDs ───────────────────────────────────────────────────
-export async function discoverMetaAccounts(): Promise<ActionState> {
+// ─── Meta: ligar contas ────────────────────────────────────────────────────
+/** Guarda as contas da marca (tokens encriptados) a partir do token do servidor. */
+export async function connectMetaAccounts(_: ActionState, formData: FormData): Promise<ActionState> {
   try {
-    await requireUser()
-    const res = await graph().get<{
-      data: { id: string; name: string; instagram_business_account?: { id: string; username?: string } }[]
-    }>('me/accounts', { fields: 'id,name,instagram_business_account{id,username}', limit: 50 })
-    if (!res.data?.length) return fail('O token não tem páginas atribuídas. Atribui a página ao utilizador de sistema no Business Manager.')
-    const lines = res.data.map(
-      (p) =>
-        `${p.name} — página ${p.id}` +
-        (p.instagram_business_account
-          ? ` · Instagram @${p.instagram_business_account.username ?? '?'} ${p.instagram_business_account.id}`
-          : ' · sem Instagram ligado'),
-    )
-    return { ok: true, message: lines.join('\n') }
+    const { supabase } = await requireUser()
+    const { data: brand, error } = await supabase
+      .from('brands')
+      .select('id, owner_id, ig_user_id, fb_page_id')
+      .eq('id', String(formData.get('brand_id')))
+      .single()
+    if (error || !brand) return fail('Marca não encontrada.')
+    const { connected, pages } = await connectFromServerToken(brand)
+    if (connected.length === 0) {
+      return fail(`Preenche o ID da página ou do Instagram da marca e guarda. Páginas disponíveis:\n${describePages(pages)}`)
+    }
+    refresh()
+    return { ok: true, message: `Ligado: ${connected.join(' · ')}` }
   } catch (e) {
     return fail(`Meta: ${errMsg(e)}`)
   }

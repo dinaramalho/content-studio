@@ -7,8 +7,16 @@ const schema = z.object({
   SUPABASE_SECRET_KEY: z.string().min(1),
   ANTHROPIC_API_KEY: z.string().min(1),
   ANTHROPIC_MODEL: z.string().default('claude-sonnet-5-5'),
-  META_ACCESS_TOKEN: z.string().min(1),
-  META_GRAPH_VERSION: z.string().default('v25.0'),
+  /** Só para importar a conta existente para a tabela accounts (scripts/import-accounts.ts). */
+  META_ACCESS_TOKEN: z.string().optional(),
+  /** App token para o debug_token (cron de verificação dos tokens). */
+  META_APP_ID: z.string().optional(),
+  META_APP_SECRET: z.string().optional(),
+  /** Facebook Login for Business: ID da configuração (App Dashboard → Facebook Login for Business → Configurations). */
+  META_LOGIN_CONFIG_ID: z.string().optional(),
+  META_GRAPH_VERSION: z.string().default('v26.0'),
+  /** Chave AES-256-GCM dos tokens em accounts (32 bytes em base64). */
+  TOKEN_ENC_KEY: z.string().min(1, 'TOKEN_ENC_KEY em falta (gera com: openssl rand -base64 32)'),
   META_IG_METRICS: z.string().default('reach,likes,comments,saved,shares,total_interactions'),
   CRON_SECRET: z.string().min(24, 'CRON_SECRET deve ter pelo menos 24 caracteres'),
   ALLOWED_EMAILS: z.string().default(''),

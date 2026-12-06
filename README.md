@@ -37,15 +37,19 @@ Ideia + intenção (orgânico | pago) ──► Claude gera com as skills certas
 ### 2. Meta (Instagram + Facebook)
 A conta de Instagram tem de ser **profissional** e estar **ligada a uma Página de Facebook**.
 
-1. Em [developers.facebook.com](https://developers.facebook.com) cria uma app do tipo **Business**.
-2. No **Business Manager → Definições → Utilizadores do sistema**: cria um utilizador de sistema (Admin), **atribui-lhe a Página** (e a conta de Instagram) e a app.
-3. Gera um token desse utilizador de sistema, **sem expiração**, com as permissões:
-   `instagram_basic`, `instagram_content_publish`, `instagram_manage_insights`, `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `business_management`.
-4. Como as contas são do teu próprio negócio, não precisas de App Review.
-5. Depois do deploy, em **Marca → Detetar contas** vês os IDs da página e do Instagram para preencher.
+1. Em [developers.facebook.com](https://developers.facebook.com) cria uma app do tipo **Business**. Em **App settings → Basic** copia o *App ID* e o *App Secret* (`META_APP_ID`, `META_APP_SECRET`).
+2. Na app, adiciona o produto **Facebook Login for Business** e cria uma **Configuration**:
+   - tipo de token **System-user access token** (recomendado: não expira) — ou *User access token* (expira ~60 dias e é preciso voltar a ligar);
+   - ativos: a Página de Facebook e a conta de Instagram;
+   - permissões: `instagram_basic`, `instagram_content_publish`, `instagram_manage_insights`, `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `business_management`.
+   Copia o *Configuration ID* para `META_LOGIN_CONFIG_ID`.
+3. Em **Facebook Login for Business → Settings → Valid OAuth Redirect URIs** acrescenta `https://O-TEU-DOMINIO/api/meta/callback` (e `http://localhost:3000/api/meta/callback` para desenvolvimento).
+4. Como as contas são do teu próprio negócio, chega o Standard Access (a tua conta do Facebook tem de ter um papel na app); não precisas de App Review.
+5. Depois do deploy, em **Marca → Ligar com Facebook** fazes login na Meta, escolhes a Página e o Instagram, e a app grava as contas da marca na tabela `accounts` com o token **encriptado** (AES-256-GCM, chave `TOKEN_ENC_KEY`). A publicação e as métricas usam sempre o token da conta; sem conta ligada não se agenda.
+   - Alternativa sem browser: se definires `META_ACCESS_TOKEN` (token de um utilizador de sistema do Business Manager), aparece também **Ligar com o token do servidor**.
 
 ### 3. Variáveis de ambiente
-Copia `.env.example` para `.env.local` e preenche. Gera o `CRON_SECRET` com `openssl rand -hex 32`.
+Copia `.env.example` para `.env.local` e preenche. Gera o `CRON_SECRET` com `openssl rand -hex 32` e a `TOKEN_ENC_KEY` com `openssl rand -base64 32` (se a perderes, tens de voltar a ligar as contas).
 Põe o teu email em `ALLOWED_EMAILS`.
 
 ### 4. Deploy na Vercel
@@ -57,7 +61,7 @@ Põe o teu email em `ALLOWED_EMAILS`.
 1. Supabase → **Database → Extensions**: ativa `pg_cron` e `pg_net`.
 2. Edita `supabase/cron.sql` com o URL da Vercel e o `CRON_SECRET`, e corre-o no SQL Editor.
 
-Isto cria dois jobs: publicar o que está devido (a cada 5 min) e recolher métricas (de hora a hora).
+Isto cria três jobs: publicar o que está devido (a cada 5 min), recolher métricas (de hora a hora) e verificar os tokens das contas (todos os dias). Uma conta com token inválido passa a *Voltar a ligar* e aparece um aviso no topo do estúdio.
 
 ### 6. Primeira marca
 Entra na app → **Marca**. Preenche tom de voz, público, pilares, oferta, CTA e cores — é daqui que o Claude tira o contexto. Quanto mais concreto, melhor.
@@ -102,5 +106,5 @@ Detalhes e como atualizar: `skills/README.md`.
 - **Publicação**: `src/lib/meta/instagram.ts` (contentores → carrossel → `media_publish`) e `src/lib/meta/facebook.ts` (fotos não publicadas → post com `attached_media`, com o token da página).
 - **Sem duplicados**: `claim_due_publications()` usa `FOR UPDATE SKIP LOCKED`; publicações presas >15 min são retomadas. Falhas temporárias da Meta repetem até 3 vezes (10/20 min).
 - **Segurança**: RLS em todas as tabelas (só o dono), proxy exige sessão (e email em `ALLOWED_EMAILS`), cron autenticado com segredo comparado em tempo constante.
-- **Limites da Meta**: 100 publicações por API / 24 h no Instagram; carrosséis de 2 a 10 imagens.
+- **Limites da Meta**: antes de cada publicação no Instagram a app consulta `content_publishing_limit` (a quota não está fixa no código); quota esgotada → nova tentativa mais tarde. Carrosséis de 2 a 10 imagens.
 - **Aprendizagens**: ao rejeitar com comentário, o comentário é guardado e entra nas próximas gerações dessa marca. Também podes escrevê-las à mão em **Marca**.
