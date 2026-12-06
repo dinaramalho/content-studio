@@ -11,8 +11,8 @@ import { formatLisbon } from '@/lib/time'
 async function Create() {
   const { brand } = await getActiveBrand()
   const supabase = await supabaseServer()
-  const { data: ideas } = await supabase
-    .from('ideas')
+  const { data: topics } = await supabase
+    .from('topics')
     .select('*')
     .eq('brand_id', brand.id)
     .eq('status', 'new')
@@ -28,10 +28,10 @@ async function Create() {
       <section className="mt-12">
         <h2 className="mb-3 text-[11.5px] font-semibold uppercase tracking-[0.1em] text-muted">Banco de ideias</h2>
         <div className="grid gap-2">
-          {(ideas ?? []).length === 0 ? (
+          {(topics ?? []).length === 0 ? (
             <p className="rounded-xl border border-dashed border-line p-5 text-center text-muted">Sem ideias guardadas. Junta algumas abaixo para gerares quando tiveres tempo.</p>
           ) : (
-            (ideas ?? []).map((idea) => (
+            (topics ?? []).map((idea) => (
               <div key={idea.id} className="rounded-xl border border-line bg-white px-4 py-3.5">
                 <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
                   <div className="min-w-0 flex-1">
@@ -48,7 +48,7 @@ async function Create() {
                     </p>
                   </div>
                   <ActionForm action={generateFromIdea} className="flex flex-wrap items-center gap-1.5">
-                    <input type="hidden" name="idea_id" value={idea.id} />
+                    <input type="hidden" name="topic_id" value={idea.id} />
                     <IntentPicker compact />
                     <SubmitButton name="format" value="single_image" className="btn-ghost px-2.5 py-1.5 text-[12.5px]" pendingText="A gerar…">Imagem</SubmitButton>
                     <SubmitButton name="format" value="carousel" className="btn-primary px-2.5 py-1.5 text-[12.5px]" pendingText="A gerar (≈30 s)…">Gerar</SubmitButton>

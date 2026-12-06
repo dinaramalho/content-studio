@@ -37,12 +37,12 @@ export type Brand = {
   fb_page_id: string | null
 }
 
-export type ContentStatus = 'draft' | 'approved' | 'scheduled' | 'published' | 'rejected' | 'failed'
+export type ContentStatus = 'draft' | 'in_review' | 'approved' | 'scheduled' | 'published' | 'rejected' | 'failed'
 
 export type ContentItem = {
   id: string
   brand_id: string
-  idea_id: string | null
+  topic_id: string | null
   format: 'carousel' | 'single_image'
   intent: 'organic' | 'paid'
   skills_used: string[]
@@ -56,6 +56,9 @@ export type ContentItem = {
   platforms: Platform[]
   status: ContentStatus
   review_notes: string
+  /** Aprovação humana explícita: a base de dados recusa approved/scheduled/published sem isto. */
+  approved_at: string | null
+  approved_by: string | null
   rendered_at: string | null
   asset_urls: string[]
   model: string | null
@@ -68,6 +71,7 @@ export type Publication = {
   owner_id: string
   content_item_id: string
   platform: Platform
+  account_id: string | null
   status: 'scheduled' | 'publishing' | 'published' | 'failed' | 'cancelled'
   scheduled_at: string
   published_at: string | null
@@ -80,6 +84,7 @@ export type Publication = {
 
 export const STATUS_LABEL: Record<ContentStatus, string> = {
   draft: 'Por rever',
+  in_review: 'Em revisão',
   approved: 'Aprovado',
   scheduled: 'Agendado',
   published: 'Publicado',

@@ -26,6 +26,7 @@ export function Skeleton({ className = 'h-40' }: { className?: string }) {
 
 export const STATUS_STYLE: Record<ContentStatus, string> = {
   draft: 'bg-[#fff3c9] text-[#85600a]',
+  in_review: 'bg-[#fff3c9] text-[#85600a]',
   approved: 'bg-[#e3f1fb] text-[#145b8a]',
   scheduled: 'bg-[#efe9fd] text-[#5b33b8]',
   published: 'bg-[#e5f4ea] text-[#1d6b39]',

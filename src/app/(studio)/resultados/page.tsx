@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { Suspense } from 'react'
 import { ChannelBadge, Empty, Page, PageHeader, Skeleton } from '@/components/ui'
 import { getActiveBrand } from '@/lib/data'
-import { isBoostCandidate, median, weightedEngagement } from '@/lib/stats'
+import { isBoostCandidate, median, weightedEngagement, type PostMetrics } from '@/lib/stats'
 import { supabaseServer } from '@/lib/supabase/server'
 import { formatLisbon } from '@/lib/time'
 import type { Channel } from '@/lib/types'
@@ -13,7 +13,20 @@ type Row = {
   published_at: string
   permalink: string | null
   content_item: { id: string; hook: string; channel: Channel | null; asset_urls: string[]; format: string }
-  metrics: { collected_at: string; reach: number | null; likes: number | null; comments: number | null; saves: number | null; shares: number | null }[]
+  /** Histórico anterior à 0004 (tabela metrics, só leitura). */
+  metrics: ({ collected_at: string } & PostMetrics)[]
+  /** Snapshots por checkpoint; metrics = null quer dizer "sem dados". */
+  metric_snapshots: { captured_at: string; metrics: Record<string, number> | null }[]
+}
+
+type Latest = { collected_at: string } & PostMetrics
+
+/** Converte um snapshot (nomes da Meta) para as métricas da tabela; métrica ausente fica null, nunca 0. */
+function fromSnapshot(s: Row['metric_snapshots'][number]): Latest | null {
+  if (!s.metrics) return null
+  const m = s.metrics
+  const pick = (k: string) => (typeof m[k] === 'number' ? m[k] : null)
+  return { collected_at: s.captured_at, reach: pick('reach'), likes: pick('likes'), comments: pick('comments'), saves: pick('saved'), shares: pick('shares') }
 }
 
 const n = (v: number | null | undefined) => (v === null || v === undefined ? '—' : v.toLocaleString('pt-PT'))
@@ -34,7 +47,7 @@ async function Results() {
   const { data } = await supabase
     .from('publications')
     .select(
-      'id, platform, published_at, permalink, content_item:content_items!inner(id, hook, channel, asset_urls, format, brand_id), metrics(collected_at, reach, likes, comments, saves, shares)',
+      'id, platform, published_at, permalink, content_item:content_items!inner(id, hook, channel, asset_urls, format, brand_id), metrics(collected_at, reach, likes, comments, saves, shares), metric_snapshots(captured_at, metrics)',
     )
     .eq('content_item.brand_id', brand.id)
     .eq('status', 'published')
@@ -43,7 +56,8 @@ async function Results() {
     .limit(60)
 
   const rows = ((data ?? []) as unknown as Row[]).map((r) => {
-    const latest = [...r.metrics].sort((a, b) => b.collected_at.localeCompare(a.collected_at))[0]
+    const all: Latest[] = [...r.metrics, ...r.metric_snapshots.map(fromSnapshot).filter((x): x is Latest => x !== null)]
+    const latest: Latest | undefined = all.sort((a, b) => b.collected_at.localeCompare(a.collected_at))[0]
     return { ...r, latest, score: latest ? weightedEngagement(latest) : null }
   })
   if (rows.length === 0) return <Empty>Ainda não há publicações no Instagram com métricas (são recolhidas ~24 h depois de publicar).</Empty>

@@ -12,7 +12,7 @@ import { supabaseServer } from '@/lib/supabase/server'
 import { formatLisbon, suggestSlots, utcToLisbonLocal } from '@/lib/time'
 import { CHANNEL_LABEL, type Brand, type ContentItem, type Publication } from '@/lib/types'
 
-const EDITABLE = ['draft', 'approved', 'rejected', 'failed']
+const EDITABLE = ['draft', 'in_review', 'approved', 'rejected', 'failed']
 
 const PUB_STATUS: Record<Publication['status'], string> = {
   scheduled: 'Agendado',

@@ -1,0 +1,71 @@
+feature,area,priority,original,clone,notes
+Ligar conta Instagram profissional,accounts,must,yes,no,Facebook Login for Business; token encriptado no servidor (spec)
+Ligar Página de Facebook (escolher página a página),accounts,must,yes,no,
+Lista de contas com estado e IDs (conta / página),accounts,must,yes,no,S15; alerta para religar quando o token falha
+Kit de marca (nome; língua; site; oferta; cliente ideal; temas),brand,must,yes,no,S20; usado em todos os prompts
+Gerar rascunho com IA a partir de um prompt,editor,must,yes,no,Content Studio já gera com Claude
+Editar título e corpo do rascunho com contador de caracteres,editor,must,yes,no,S05
+Anexar imagem ou vídeo ao rascunho,editor,must,yes,no,Supabase Storage + URL assinado
+Rascunhos guardados na BD (não só no browser),editor,must,partial,no,melhoria: o Blotato guarda no browser
+Aprovação humana explícita antes de agendar ou publicar,editor,must,no,no,regra do CLAUDE.md; o Blotato não tem
+Publicar agora em IG/FB,publishing,must,yes,no,containers + media_publish; verificar status_code
+Agendar para data e hora,publishing,must,yes,no,
+Consultar content_publishing_limit antes de publicar,publishing,must,no,no,regra do CLAUDE.md
+Lista de posts por estado (agendado / publicado / falhado),posts,must,yes,no,S02
+Calendário semanal com posts agendados,calendar,must,yes,no,S01
+Métricas por post com views (vazio = sem dados),analytics,must,yes,no,regra do CLAUDE.md; snapshots jsonb
+Erros de publicação visíveis com motivo,posts,must,yes,no,separador Failed
+Gerar uma semana de posts de uma vez,editor,should,yes,no,atalho Week of Posts; mistura 70/20/10 do roadmap
+Rever o rascunho conversando com o agente (encurtar; mudar tom),editor,should,yes,no,painel Chat
+Contexto: texto colado,context,should,yes,no,
+Contexto: artigo por URL,context,should,yes,no,
+Contexto: vídeo do YouTube (legendas),context,should,yes,no,
+Contexto: PDF,context,should,yes,no,
+Contexto: regra/instrução fixa,context,should,yes,no,
+Ativar/desativar fontes de contexto por pedido,context,should,yes,no,
+Biblioteca de fontes guardadas,context,should,yes,no,
+Slots semanais recorrentes (hora; dias; contas),calendar,should,yes,no,S01 modal Create slot
+Agendar no próximo slot livre,calendar,should,yes,no,
+Painel analytics: KPIs 7d/30d/tudo vs período anterior,analytics,should,yes,no,S11
+Top posts ordenados por métrica,analytics,should,yes,no,
+Desempenho por plataforma,analytics,should,yes,no,
+Inbox de comentários IG/FB com resposta,inbox,should,yes,no,webhooks Meta; App Review
+Inbox de DMs IG/FB com resposta,inbox,should,yes,no,instagram_manage_messages; pages_messaging
+Rótulo de conteúdo gerado por IA (IG/FB),publishing,should,yes,no,
+Reels e carrosséis com vídeo,publishing,should,yes,no,upload resumível (roadmap fase 2)
+Biblioteca de prompts próprios (criar; duplicar; apagar),prompts,should,yes,no,escrever os nossos; não copiar os do Blotato
+DM automation: comentário com keyword → DM com botões,dm,could,yes,no,private reply; 640 caracteres; até 3 botões
+DM automation: gatilho por DM recebida,dm,could,yes,no,
+DM automation: opening DM com botão (abre janela de 24 h),dm,could,yes,no,
+DM automation: follow gate (só IG),dm,could,yes,no,
+DM automation: email gate,dm,could,yes,no,
+DM automation: resposta pública ao comentário,dm,could,yes,no,
+DM automation: follow-up após silêncio,dm,could,yes,no,
+DM automation: webhook após envio,dm,could,yes,no,
+DM automations: contadores de runs / sucesso / falha,dm,could,yes,no,
+Contexto: áudio e TikTok,context,could,yes,no,
+Contexto: pesquisa web (estilo Perplexity),context,could,yes,no,
+Templates de vídeo/carrossel gerados por IA,videos,skip,yes,skip,templates e créditos do Blotato; o Content Studio já tem templates de slides próprios
+Feed Inspiration de posts virais,tools,skip,yes,skip,conteúdo de terceiros recolhido pelo Blotato
+Viral AI Coach (analisar vídeo),tools,skip,yes,skip,pouco valor para uso interno; reavaliar depois
+Vozes ElevenLabs e avatares,videos,skip,yes,skip,revenda de parceiros
+Publicar em X / LinkedIn / TikTok / YouTube / Threads / Pinterest / Bluesky / Slack / Discord / Google Business,publishing,skip,yes,skip,fora do âmbito: só IG e FB
+Developer Platform (API / MCP / n8n / Make),platform,skip,yes,skip,CLAUDE.md proíbe n8n e schedulers de terceiros
+Convidar clientes para ligarem contas,accounts,skip,yes,skip,só para agências
+Webhook como destino de publicação,publishing,skip,yes,skip,sem uso interno
+Prompts com estrutura de 5 secções (contexto; estilo; planeamento; saída; input),prompts,should,yes,no,escrever versões próprias em PT
+Templates de slides com esquema de campos editável (título; itens; cores; CTA; perfil; proporção),templates,should,yes,no,inspirado em S10; o Content Studio já tem slides JPEG
+Escolher o modelo de IA por pedido,editor,could,yes,no,Remix oferece ChatGPT / Claude / o3…; aqui basta Claude
+Painel inicial (semana; próximos posts; automações; desempenho),dashboard,should,yes,no,S24 Overview
+Registo de ações com filtros por tipo e estado,logs,could,yes,no,S25 Logs; útil para depurar publicações
+Editor de vídeo com timeline (pistas; clips; trim; split; duplicar; desfazer),video editor,should,yes,no,S27; base técnica: Remotion (composição React) já usado como skill no ambiente
+Clips de texto com estilos predefinidos e animações de entrada/saída,video editor,should,yes,no,12 estilos e 12 animações no Blotato; fazer os nossos com a identidade da marca
+Grupos com layout flex e camadas aninhadas,video editor,should,yes,no,
+Keyframes por propriedade (opacidade; posição; tamanho; rotação; escala),video editor,could,yes,no,
+Legendas automáticas a partir do guião,video editor,should,yes,no,
+Upload de vídeo / imagem / áudio para a timeline,video editor,must,yes,no,clips do próprio professor a tocar são o conteúdo principal
+Exportar o mesmo projeto como vídeo (Reel) ou slideshow (carrossel),video editor,should,yes,no,
+Histórico de exportações,video editor,could,yes,no,
+Media IA em rascunho (prompt guardado; gerar a pedido; variantes),video editor,could,yes,no,
+Gerar imagem/vídeo por IA dentro do editor,video editor,could,yes,no,modelos externos com conta própria; custo por geração
+Bancos de imagens e vídeos livres de direitos,video editor,could,yes,no,API oficial (p. ex. Pexels) com chave própria
