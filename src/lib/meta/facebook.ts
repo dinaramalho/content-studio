@@ -19,14 +19,19 @@ export async function getPageToken(graph: Graph, pageId: string): Promise<string
   return access_token
 }
 
+/**
+ * `pageToken`: token de Página guardado em accounts. Se faltar, obtém-se a partir do token do Graph
+ * (utilizador de sistema com a página atribuída).
+ */
 export async function publishFacebook(
   graph: Graph,
   pageId: string,
   imageUrls: string[],
   message: string,
+  pageToken?: string,
 ): Promise<{ postId: string; permalink: string | null }> {
   if (imageUrls.length === 0) throw new Error('Não há imagens para publicar.')
-  const pageToken = await getPageToken(graph, pageId)
+  pageToken ??= await getPageToken(graph, pageId)
 
   let postId: string
   if (imageUrls.length === 1) {

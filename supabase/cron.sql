@@ -31,6 +31,10 @@ select cron.schedule('content-studio-publish', '*/5 * * * *', $$ select public.c
 -- 4) Recolher métricas — de hora a hora (cada publicação é lida no máximo 1x por ~20 h).
 select cron.schedule('content-studio-metrics', '7 * * * *', $$ select public.call_content_studio('/api/cron/metrics') $$);
 
+-- 5) Verificar os tokens das contas (debug_token) — todos os dias às 06:15 UTC.
+--    Se já tinhas corrido este ficheiro antes, corre só esta linha.
+select cron.schedule('content-studio-tokens', '15 6 * * *', $$ select public.call_content_studio('/api/cron/tokens') $$);
+
 -- Ver execuções:   select * from cron.job_run_details order by start_time desc limit 20;
 -- Ver respostas:   select * from net._http_response order by created desc limit 20;
 -- Desligar:        select cron.unschedule('content-studio-publish');

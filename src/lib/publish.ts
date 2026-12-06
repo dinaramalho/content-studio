@@ -1,16 +1,18 @@
 import 'server-only'
+import { accountById, accountFor, type ConnectedAccount } from '@/lib/accounts'
 import { env } from '@/lib/env'
-import { Graph, MetaApiError } from '@/lib/meta/graph'
-import { instagramInsights, publishInstagram } from '@/lib/meta/instagram'
+import { MetaApiError } from '@/lib/meta/graph'
+import { instagramInsights, publishInstagram, publishingLimit, quotaExhausted } from '@/lib/meta/instagram'
 import { publishFacebook } from '@/lib/meta/facebook'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { buildCaption, type Brand, type ContentItem, type Publication } from '@/lib/types'
 
 const MAX_ATTEMPTS = 3
 
-export function graph(): Graph {
-  const e = env()
-  return new Graph({ accessToken: e.META_ACCESS_TOKEN, version: e.META_GRAPH_VERSION })
+/** Conta da publicação: a que ficou ligada ao agendar, ou a conta atual da marca nessa plataforma. */
+async function accountForPublication(pub: Publication, brandId: string): Promise<ConnectedAccount | null> {
+  if (pub.account_id) return accountById(pub.account_id)
+  return accountFor(brandId, pub.platform)
 }
 
 /** Atualiza o estado do conteúdo com base no estado das suas publicações. */
@@ -29,7 +31,7 @@ async function syncContentStatus(contentItemId: string) {
 
 export type PublishResult = { id: string; platform: string; ok: boolean; error?: string }
 
-export async function publishOne(pub: Publication, g = graph()): Promise<PublishResult> {
+export async function publishOne(pub: Publication): Promise<PublishResult> {
   const admin = supabaseAdmin()
   const { data: item, error: itemErr } = await admin
     .from('content_items')
@@ -58,16 +60,27 @@ export async function publishOne(pub: Publication, g = graph()): Promise<Publish
 
   const caption = buildCaption(item.caption, item.hashtags)
   try {
+    const conn = await accountForPublication(pub, item.brand_id)
+    if (!conn) return fail(`A marca não tem conta de ${pub.platform === 'instagram' ? 'Instagram' : 'Facebook'} ligada.`, false)
+    const { account, graph: g, token } = conn
+    if (account.status !== 'connected') {
+      return fail(`A conta ${account.username ?? account.external_id} precisa de voltar a ser ligada.`, false)
+    }
+    if (!pub.account_id) await admin.from('publications').update({ account_id: account.id }).eq('id', pub.id)
+
     let externalId: string
     let permalink: string | null
     if (pub.platform === 'instagram') {
-      if (!item.brand.ig_user_id) return fail('A marca não tem o ID da conta de Instagram configurado.', false)
-      const r = await publishInstagram(g, item.brand.ig_user_id, item.asset_urls, caption)
+      // A quota vem sempre da API (content_publishing_limit), nunca de um número fixo no código.
+      const limit = await publishingLimit(g, account.external_id)
+      if (quotaExhausted(limit)) {
+        return fail(`Limite de publicações do Instagram atingido (${limit.usage}/${limit.total}). Nova tentativa mais tarde.`, true)
+      }
+      const r = await publishInstagram(g, account.external_id, item.asset_urls, caption)
       externalId = r.mediaId
       permalink = r.permalink
     } else {
-      if (!item.brand.fb_page_id) return fail('A marca não tem o ID da página de Facebook configurado.', false)
-      const r = await publishFacebook(g, item.brand.fb_page_id, item.asset_urls, caption)
+      const r = await publishFacebook(g, account.external_id, item.asset_urls, caption, token)
       externalId = r.postId
       permalink = r.permalink
     }
@@ -97,9 +110,8 @@ export async function publishDue(maxRows = 5): Promise<PublishResult[]> {
   const admin = supabaseAdmin()
   const { data, error } = await admin.rpc('claim_due_publications', { max_rows: maxRows })
   if (error) throw new Error(`Erro ao reservar publicações: ${error.message}`)
-  const g = graph()
   const results: PublishResult[] = []
-  for (const pub of (data ?? []) as Publication[]) results.push(await publishOne(pub, g))
+  for (const pub of (data ?? []) as Publication[]) results.push(await publishOne(pub))
   return results
 }
 
@@ -117,13 +129,25 @@ export async function collectMetrics(limit = 25): Promise<{ collected: number; e
 
   const { data: pubs, error: pubErr } = await admin
     .from('publications')
-    .select('*')
+    .select('*, content_item:content_items(brand_id)')
     .in('id', [...new Set(dueRows.map((d) => d.publication_id))])
   if (pubErr) throw new Error(pubErr.message)
-  const byId = new Map(((pubs ?? []) as Publication[]).map((p) => [p.id, p]))
+  type Row = Publication & { content_item: { brand_id: string } | null }
+  const byId = new Map(((pubs ?? []) as Row[]).map((p) => [p.id, p]))
 
-  const g = graph()
   const metricsList = env().META_IG_METRICS
+  // Publicações anteriores às contas não têm account_id: usa-se a conta de Instagram da marca.
+  const accounts = new Map<string, Promise<ConnectedAccount | null>>()
+  const accountOf = (pub: Row) => {
+    const k = pub.account_id ?? `brand:${pub.content_item?.brand_id}`
+    if (!accounts.has(k)) {
+      accounts.set(
+        k,
+        pub.account_id ? accountById(pub.account_id) : pub.content_item ? accountFor(pub.content_item.brand_id, 'instagram') : Promise.resolve(null),
+      )
+    }
+    return accounts.get(k)!
+  }
   const errors: string[] = []
   let collected = 0
   let empty = 0
@@ -138,7 +162,9 @@ export async function collectMetrics(limit = 25): Promise<{ collected: number; e
       errorMsg = 'Publicação sem id da Meta.'
     } else {
       try {
-        const m = await instagramInsights(g, pub.external_id, metricsList)
+        const conn = await accountOf(pub)
+        if (!conn) throw new Error('A marca não tem conta de Instagram ligada.')
+        const m = await instagramInsights(conn.graph, pub.external_id, metricsList)
         metrics = Object.keys(m.raw).length ? m.raw : null
       } catch (err) {
         errorMsg = err instanceof Error ? err.message : String(err)

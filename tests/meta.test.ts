@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Graph, MetaApiError } from '@/lib/meta/graph'
-import { instagramInsights, publishInstagram } from '@/lib/meta/instagram'
+import { instagramInsights, publishingLimit, publishInstagram, quotaExhausted } from '@/lib/meta/instagram'
+import { debugToken, missingScopes } from '@/lib/meta/tokens'
 import { publishFacebook } from '@/lib/meta/facebook'
 
 type Call = { method: string; path: string; params: Record<string, string>; auth: string | null }
@@ -106,5 +107,50 @@ describe('erros da Graph API', () => {
     expect(err.retryable).toBe(true)
     const { graph: g2 } = fakeGraph(() => ({ __status: 400, error: { message: 'Permissão', code: 10 } }))
     expect(((await g2.get('x').catch((e: unknown) => e)) as MetaApiError).retryable).toBe(false)
+  })
+})
+
+describe('Tokens e quota', () => {
+  it('debug_token usa o app token como chamador e lê validade, expiração e permissões', async () => {
+    const { graph, calls } = fakeGraph(() => ({
+      data: { is_valid: true, expires_at: 0, scopes: ['instagram_basic', 'instagram_content_publish'] },
+    }))
+    const r = await debugToken(graph, 'USER_TOKEN', 'APP|SECRET')
+    expect(calls[0].path).toBe('debug_token')
+    expect(calls[0].params.input_token).toBe('USER_TOKEN')
+    expect(calls[0].auth).toBe('Bearer APP|SECRET')
+    expect(r).toMatchObject({ valid: true, expiresAt: null, error: null })
+    expect(missingScopes('instagram', r.scopes)).toEqual([])
+  })
+
+  it('debug_token: token inválido ou já expirado não é válido', async () => {
+    const invalid = fakeGraph(() => ({ data: { is_valid: false, error: { message: 'Session has expired' } } }))
+    expect(await debugToken(invalid.graph, 'T', 'A')).toMatchObject({ valid: false, error: 'Session has expired' })
+    const past = Math.floor(Date.now() / 1000) - 60
+    const expired = fakeGraph(() => ({ data: { is_valid: true, expires_at: past } }))
+    expect((await debugToken(expired.graph, 'T', 'A')).valid).toBe(false)
+  })
+
+  it('content_publishing_limit: lê a quota da API e só bloqueia quando está esgotada', async () => {
+    const { graph, calls } = fakeGraph(() => ({ data: [{ quota_usage: 50, config: { quota_total: 50, quota_duration: 86400 } }] }))
+    const limit = await publishingLimit(graph, 'IG')
+    expect(calls[0].path).toBe('IG/content_publishing_limit')
+    expect(limit).toEqual({ usage: 50, total: 50, durationSeconds: 86400 })
+    expect(quotaExhausted(limit)).toBe(true)
+    expect(quotaExhausted({ usage: 3, total: 50, durationSeconds: 86400 })).toBe(false)
+  })
+
+  it('content_publishing_limit vazio fica "sem dados" e não bloqueia', async () => {
+    const { graph } = fakeGraph(() => ({ data: [] }))
+    const limit = await publishingLimit(graph, 'IG')
+    expect(limit).toEqual({ usage: null, total: null, durationSeconds: null })
+    expect(quotaExhausted(limit)).toBe(false)
+  })
+
+  it('Facebook com token de Página guardado não pede o token à Meta', async () => {
+    const { graph, calls } = fakeGraph((c) => (c.path === 'PG/photos' ? { id: 'P1', post_id: 'PG_1' } : { permalink_url: 'https://fb/p' }))
+    await publishFacebook(graph, 'PG', ['https://a/1.jpg'], 'Olá', 'PAGE_TOKEN')
+    expect(calls.some((c) => c.params.fields === 'access_token')).toBe(false)
+    expect(calls[0].auth).toBe('Bearer PAGE_TOKEN')
   })
 })

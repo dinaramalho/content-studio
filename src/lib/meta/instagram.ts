@@ -23,6 +23,27 @@ async function waitUntilReady(graph: Graph, containerId: string, maxChecks = 10,
   throw new MetaApiError(`O contentor ${containerId} não ficou pronto a tempo.`, 504, 2)
 }
 
+export type PublishingLimit = { usage: number | null; total: number | null; durationSeconds: number | null }
+
+/**
+ * Quota de publicação da conta (GET /{ig-user-id}/content_publishing_limit). Não se fixa o limite no
+ * código: lê-se sempre da API. Campo ausente fica null ("sem dados"), nunca 0.
+ */
+export async function publishingLimit(graph: Graph, igUserId: string): Promise<PublishingLimit> {
+  const res = await graph.get<{ data?: { quota_usage?: number; config?: { quota_total?: number; quota_duration?: number } }[] }>(
+    `${igUserId}/content_publishing_limit`,
+    { fields: 'quota_usage,config' },
+  )
+  const row = res.data?.[0]
+  const num = (v: unknown) => (typeof v === 'number' ? v : null)
+  return { usage: num(row?.quota_usage), total: num(row?.config?.quota_total), durationSeconds: num(row?.config?.quota_duration) }
+}
+
+/** true só quando a API diz claramente que a quota está esgotada. */
+export function quotaExhausted(limit: PublishingLimit): boolean {
+  return limit.usage !== null && limit.total !== null && limit.usage >= limit.total
+}
+
 export async function publishInstagram(
   graph: Graph,
   igUserId: string,

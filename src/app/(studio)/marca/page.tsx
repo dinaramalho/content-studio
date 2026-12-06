@@ -1,10 +1,11 @@
 import { cookies } from 'next/headers'
 import { Suspense } from 'react'
-import { addLearning, discoverMetaAccounts, saveBrand, toggleLearning } from '@/app/actions'
+import { addLearning, connectMetaAccounts, saveBrand, toggleLearning } from '@/app/actions'
 import { ActionForm, SubmitButton } from '@/components/forms'
 import { Page as Shell, PageHeader, Skeleton } from '@/components/ui'
 import { BRAND_COOKIE, getBrands } from '@/lib/data'
 import { supabaseServer } from '@/lib/supabase/server'
+import { formatLisbon } from '@/lib/time'
 import type { Brand, BrandColors } from '@/lib/types'
 
 const DEFAULT_COLORS: BrandColors = { background: '#14110F', surface: '#211C18', text: '#F7F1E8', accent: '#C9A227', muted: '#B5A999' }
@@ -22,6 +23,8 @@ const NEW_BRAND: Omit<Brand, 'id' | 'slug'> = {
   ig_user_id: null,
   fb_page_id: null,
 }
+
+const ACCOUNT_STATUS = { connected: 'Ligada', needs_reconnect: 'Voltar a ligar', revoked: 'Revogada' }
 
 const COLOR_FIELDS: { key: keyof BrandColors; label: string }[] = [
   { key: 'background', label: 'Fundo' },
@@ -125,6 +128,12 @@ async function BrandSettings({ searchParams }: { searchParams: Promise<{ nova?: 
     .select('*')
     .eq('brand_id', brand.id)
     .order('created_at', { ascending: false })
+  // Só colunas sem token: o papel authenticated não tem acesso a token_ciphertext/token_iv.
+  const { data: accounts } = await supabase
+    .from('accounts')
+    .select('id, platform, external_id, username, status, token_expires_at, last_checked_at, last_error')
+    .eq('brand_id', brand.id)
+    .order('platform')
 
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
@@ -153,11 +162,41 @@ async function BrandSettings({ searchParams }: { searchParams: Promise<{ nova?: 
             ))}
           </ul>
         </div>
-        <ActionForm action={discoverMetaAccounts} className="card space-y-2 p-5 [&_p]:whitespace-pre-line">
+        <div className="card space-y-3 p-5 [&_p]:whitespace-pre-line">
           <h2 className="font-serif text-2xl">Ligações à Meta</h2>
-          <p className="text-xs text-muted">Lista as páginas e contas de Instagram a que o token tem acesso, com os IDs para preencher ao lado.</p>
-          <SubmitButton className="btn-ghost w-full" pendingText="A consultar a Meta…">Detetar contas</SubmitButton>
-        </ActionForm>
+          {(accounts ?? []).length === 0 ? (
+            <p className="text-xs text-muted">Nenhuma conta ligada. Sem conta ligada não se agenda nem publica.</p>
+          ) : (
+            <ul className="space-y-2 text-sm">
+              {(accounts ?? []).map((a) => (
+                <li key={a.id} className="rounded-lg border border-line px-3 py-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-medium">
+                      {a.platform === 'instagram' ? 'Instagram' : 'Facebook'} · {a.username ?? a.external_id}
+                    </span>
+                    <span className={`text-xs font-semibold ${a.status === 'connected' ? 'text-[#1d6b39]' : 'text-[#b3261e]'}`}>
+                      {ACCOUNT_STATUS[a.status as keyof typeof ACCOUNT_STATUS] ?? a.status}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 text-xs text-muted">
+                    {a.token_expires_at ? `Token expira a ${formatLisbon(a.token_expires_at, false)}` : 'Token sem data de expiração indicada'}
+                    {a.last_checked_at ? ` · verificado ${formatLisbon(a.last_checked_at)}` : ' · ainda não verificado'}
+                  </p>
+                  {a.last_error ? <p className="mt-0.5 text-xs text-[#b3261e]">{a.last_error}</p> : null}
+                </li>
+              ))}
+            </ul>
+          )}
+          <ActionForm action={connectMetaAccounts} className="space-y-2">
+            <input type="hidden" name="brand_id" value={brand.id} />
+            <p className="text-xs text-muted">
+              Usa o token do utilizador de sistema guardado no servidor e grava as contas desta marca com o token encriptado.
+            </p>
+            <SubmitButton className="btn-ghost w-full" pendingText="A ligar à Meta…">
+              {(accounts ?? []).length ? 'Voltar a ligar contas' : 'Ligar contas'}
+            </SubmitButton>
+          </ActionForm>
+        </div>
         <a href="/marca?nova=1" className="btn-ghost w-full">+ Nova marca</a>
       </aside>
     </div>

@@ -24,6 +24,20 @@ async function DraftsBadge() {
   )
 }
 
+/** Aviso no topo quando alguma conta da Meta precisa de voltar a ser ligada (cron de tokens). */
+async function ReconnectBanner() {
+  const supabase = await supabaseServer()
+  const { data } = await supabase.from('accounts').select('platform, username, external_id').eq('status', 'needs_reconnect')
+  if (!data?.length) return null
+  const names = data.map((a) => `${a.platform === 'instagram' ? 'Instagram' : 'Facebook'} ${a.username ?? a.external_id}`).join(', ')
+  return (
+    <div className="border-b border-[#f3c7c2] bg-[#fdecea] px-4 py-2 text-[13px] text-[#8c1d18]">
+      É preciso voltar a ligar: {names}. As publicações destas contas ficam paradas até lá.{' '}
+      <Link href="/marca" className="font-semibold underline">Ir a Marca</Link>
+    </div>
+  )
+}
+
 /** Menu da marca no fundo da barra: trocar de marca, ir às definições, sair. */
 async function BrandMenu() {
   const brands = await getBrands()
@@ -82,7 +96,12 @@ export default function StudioLayout({ children }: LayoutProps<'/'>) {
           </Suspense>
         </div>
       </aside>
-      <main className="min-w-0 flex-1 md:overflow-y-auto">{children}</main>
+      <main className="min-w-0 flex-1 md:overflow-y-auto">
+        <Suspense fallback={null}>
+          <ReconnectBanner />
+        </Suspense>
+        {children}
+      </main>
     </div>
   )
 }
