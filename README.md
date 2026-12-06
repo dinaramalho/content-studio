@@ -29,7 +29,7 @@ Ideia + intenção (orgânico | pago) ──► Claude gera com as skills certas
 
 ### 1. Supabase
 1. Cria um projeto em [supabase.com](https://supabase.com) (região UE).
-2. **SQL Editor** → cola e corre, por ordem, `supabase/migrations/0001_init.sql` e `0002_skills.sql`.
+2. **SQL Editor** → cola e corre, por ordem, `supabase/migrations/0001_init.sql`, `0002_skills.sql` e `0003_grants.sql`.
 3. **Authentication → Users → Add user**: cria o teu utilizador (email + palavra-passe).
 4. **Authentication → Sign In / Providers**: desliga *Allow new users to sign up*.
 5. **Project Settings → API**: copia o URL, a *publishable key* e a *secret key*.
