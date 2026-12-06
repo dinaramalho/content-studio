@@ -2,7 +2,7 @@ import { cookies } from 'next/headers'
 import { Suspense } from 'react'
 import { addLearning, discoverMetaAccounts, saveBrand, toggleLearning } from '@/app/actions'
 import { ActionForm, SubmitButton } from '@/components/forms'
-import { PageHeader, Skeleton } from '@/components/ui'
+import { Page as Shell, PageHeader, Skeleton } from '@/components/ui'
 import { BRAND_COOKIE, getBrands } from '@/lib/data'
 import { supabaseServer } from '@/lib/supabase/server'
 import type { Brand, BrandColors } from '@/lib/types'
@@ -110,7 +110,7 @@ async function BrandSettings({ searchParams }: { searchParams: Promise<{ nova?: 
   if (!brand) {
     return (
       <>
-        <p className="mb-4 text-sm text-stone-600">
+        <p className="mb-4 text-sm text-muted">
           {brands.length === 0 ? 'Começa por criar a primeira marca.' : 'Nova marca.'} Quanto mais detalhe no tom de voz, público e
           pilares, melhores os conteúdos.
         </p>
@@ -131,8 +131,8 @@ async function BrandSettings({ searchParams }: { searchParams: Promise<{ nova?: 
       <BrandForm brand={brand} />
       <aside className="space-y-4">
         <div className="card p-5">
-          <h2 className="font-semibold">Aprendizagens</h2>
-          <p className="mt-1 text-xs text-stone-500">
+          <h2 className="font-serif text-2xl">Aprendizagens</h2>
+          <p className="mt-1 text-xs text-muted">
             Regras que o Claude segue ao gerar. Entram aqui quando rejeitas um conteúdo com comentário, ou à mão.
           </p>
           <form action={addLearning} className="mt-3 flex gap-2">
@@ -142,20 +142,20 @@ async function BrandSettings({ searchParams }: { searchParams: Promise<{ nova?: 
           </form>
           <ul className="mt-3 space-y-2">
             {(learnings ?? []).map((l) => (
-              <li key={l.id} className={`flex items-start gap-2 text-sm ${l.active ? '' : 'text-stone-400 line-through'}`}>
+              <li key={l.id} className={`flex items-start gap-2 text-sm ${l.active ? '' : 'text-faint line-through'}`}>
                 <span className="min-w-0 flex-1">{l.text}</span>
                 <form action={toggleLearning}>
                   <input type="hidden" name="id" value={l.id} />
                   <input type="hidden" name="active" value={String(l.active)} />
-                  <button className="text-xs text-stone-500 hover:text-ink" type="submit">{l.active ? 'desativar' : 'ativar'}</button>
+                  <button className="text-xs text-muted hover:text-ink" type="submit">{l.active ? 'desativar' : 'ativar'}</button>
                 </form>
               </li>
             ))}
           </ul>
         </div>
         <ActionForm action={discoverMetaAccounts} className="card space-y-2 p-5 [&_p]:whitespace-pre-line">
-          <h2 className="font-semibold">Ligações à Meta</h2>
-          <p className="text-xs text-stone-500">Lista as páginas e contas de Instagram a que o token tem acesso, com os IDs para preencher ao lado.</p>
+          <h2 className="font-serif text-2xl">Ligações à Meta</h2>
+          <p className="text-xs text-muted">Lista as páginas e contas de Instagram a que o token tem acesso, com os IDs para preencher ao lado.</p>
           <SubmitButton className="btn-ghost w-full" pendingText="A consultar a Meta…">Detetar contas</SubmitButton>
         </ActionForm>
         <a href="/marca?nova=1" className="btn-ghost w-full">+ Nova marca</a>
@@ -166,11 +166,11 @@ async function BrandSettings({ searchParams }: { searchParams: Promise<{ nova?: 
 
 export default function Page(props: PageProps<'/marca'>) {
   return (
-    <>
-      <PageHeader title="Marca" subtitle="Tom de voz, público, cores e ligações à Meta." />
+    <Shell>
+      <PageHeader title="Marca" eyebrow="Tom de voz, público, cores e ligações à Meta" />
       <Suspense fallback={<Skeleton className="h-96" />}>
         <BrandSettings searchParams={props.searchParams as Promise<{ nova?: string }>} />
       </Suspense>
-    </>
+    </Shell>
   )
 }

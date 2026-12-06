@@ -104,51 +104,59 @@ export async function publishDue(maxRows = 5): Promise<PublishResult[]> {
 }
 
 /**
- * Chamado pelo cron: lê métricas do Instagram dos posts dos últimos 30 dias,
- * no máximo uma vez a cada ~20 h por post (e só depois de 20 h publicado).
+ * Chamado pelo cron: grava um snapshot de métricas por checkpoint (24h, 48h, 7d, 30d) em
+ * metric_snapshots. A lista do que está devido vem de due_metric_snapshots (idempotente:
+ * unique (publication_id, age)). Resposta vazia da API fica como metrics = null ("sem dados"), nunca 0.
  */
-export async function collectMetrics(limit = 25): Promise<{ collected: number; errors: string[] }> {
+export async function collectMetrics(limit = 25): Promise<{ collected: number; empty: number; errors: string[] }> {
   const admin = supabaseAdmin()
-  const now = Date.now()
-  const since = new Date(now - 30 * 86_400_000).toISOString()
-  const staleBefore = new Date(now - 20 * 3_600_000).toISOString()
+  const { data: due, error } = await admin.rpc('due_metric_snapshots', { max_rows: limit })
+  if (error) throw new Error(`Erro ao listar métricas devidas: ${error.message}`)
+  const dueRows = (due ?? []) as { publication_id: string; age: string }[]
+  if (dueRows.length === 0) return { collected: 0, empty: 0, errors: [] }
 
-  const { data: pubs, error } = await admin
+  const { data: pubs, error: pubErr } = await admin
     .from('publications')
     .select('*')
-    .eq('status', 'published')
-    .eq('platform', 'instagram')
-    .gte('published_at', since)
-    .lte('published_at', staleBefore)
-    .or(`last_metrics_at.is.null,last_metrics_at.lt."${staleBefore}"`)
-    .order('last_metrics_at', { ascending: true, nullsFirst: true })
-    .limit(limit)
-  if (error) throw new Error(error.message)
+    .in('id', [...new Set(dueRows.map((d) => d.publication_id))])
+  if (pubErr) throw new Error(pubErr.message)
+  const byId = new Map(((pubs ?? []) as Publication[]).map((p) => [p.id, p]))
 
   const g = graph()
   const metricsList = env().META_IG_METRICS
   const errors: string[] = []
   let collected = 0
-  for (const pub of (pubs ?? []) as Publication[]) {
-    if (!pub.external_id) continue
-    try {
-      const m = await instagramInsights(g, pub.external_id, metricsList)
-      await admin.from('metrics').insert({
-        owner_id: pub.owner_id,
-        publication_id: pub.id,
-        reach: m.reach,
-        likes: m.likes,
-        comments: m.comments,
-        saves: m.saves,
-        shares: m.shares,
-        interactions: m.interactions,
-        raw: m.raw,
-      })
-      collected++
-    } catch (err) {
-      errors.push(`${pub.id}: ${err instanceof Error ? err.message : String(err)}`)
+  let empty = 0
+  for (const { publication_id, age } of dueRows) {
+    const pub = byId.get(publication_id)
+    if (!pub) continue
+    let metrics: Record<string, number> | null = null
+    let errorMsg: string | null = null
+    if (pub.platform !== 'instagram') {
+      errorMsg = 'Métricas do Facebook ainda não são recolhidas.'
+    } else if (!pub.external_id) {
+      errorMsg = 'Publicação sem id da Meta.'
+    } else {
+      try {
+        const m = await instagramInsights(g, pub.external_id, metricsList)
+        metrics = Object.keys(m.raw).length ? m.raw : null
+      } catch (err) {
+        errorMsg = err instanceof Error ? err.message : String(err)
+        errors.push(`${pub.id} (${age}): ${errorMsg}`)
+        // Erro temporário: não grava, volta a tentar na próxima execução (a janela é de 3 dias).
+        if (!(err instanceof MetaApiError) || err.retryable) continue
+      }
     }
+    const { error: insErr } = await admin
+      .from('metric_snapshots')
+      .upsert(
+        { owner_id: pub.owner_id, publication_id: pub.id, age, metrics, error: errorMsg, captured_at: new Date().toISOString() },
+        { onConflict: 'publication_id,age' },
+      )
+    if (insErr) errors.push(`${pub.id} (${age}): ${insErr.message}`)
+    else if (metrics) collected++
+    else empty++
     await admin.from('publications').update({ last_metrics_at: new Date().toISOString() }).eq('id', pub.id)
   }
-  return { collected, errors }
+  return { collected, empty, errors }
 }

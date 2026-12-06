@@ -1,14 +1,24 @@
 @import "tailwindcss";
 
 @theme {
-  --color-ink: #1c1917;
-  --color-paper: #faf8f5;
-  --color-line: #e7e2da;
-  --color-soft: #f2eee8;
+  --color-ink: #191816;
+  --color-ink-2: #34312d;
+  --color-paper: #f4f3ef;
+  --color-pane: #ffffff;
+  --color-line: #e6e3dc;
+  --color-soft: #f4f3ef;
+  --color-muted: #77736b;
+  --color-faint: #a9a49a;
+  --color-accent: #2b47c8;
+  --color-accent-soft: #e9edfc;
+  --color-claude: #d97757;
   --color-gold: #a9831a;
   --color-gold-soft: #f6efd9;
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+}
+
+@theme inline {
+  --font-sans: var(--font-instrument-sans), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-serif: var(--font-instrument-serif), "Iowan Old Style", Georgia, serif;
 }
 
 body {
@@ -17,29 +27,41 @@ body {
 }
 
 @utility btn {
-  @apply inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50;
+  @apply inline-flex items-center justify-center gap-2 rounded-xl px-3.5 py-2 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50;
 }
 @utility btn-primary {
-  @apply btn bg-ink text-white hover:bg-stone-700;
+  @apply btn bg-ink font-semibold text-white hover:bg-ink-2;
+}
+@utility btn-accent {
+  @apply btn bg-accent font-semibold text-white hover:brightness-110;
 }
 @utility btn-gold {
   @apply btn bg-gold text-white hover:brightness-110;
 }
 @utility btn-ghost {
-  @apply btn border border-line bg-white hover:bg-soft;
+  @apply btn border border-line bg-white text-ink hover:border-ink;
 }
 @utility btn-danger {
   @apply btn border border-red-200 bg-white text-red-700 hover:bg-red-50;
 }
 @utility card {
-  @apply rounded-xl border border-line bg-white;
+  @apply rounded-2xl border border-line bg-white;
 }
 @utility input {
-  @apply w-full rounded-lg border border-line bg-white px-3 py-2 text-sm outline-none focus:border-stone-400 focus:ring-2 focus:ring-stone-200;
+  @apply w-full rounded-xl border-[1.5px] border-line bg-white px-3 py-2 text-sm outline-none focus:border-ink;
 }
 @utility label {
-  @apply mb-1 block text-xs font-semibold uppercase tracking-wide text-stone-500;
+  @apply mb-1.5 block text-[11.5px] font-semibold uppercase tracking-[0.1em] text-muted;
 }
 @utility badge {
-  @apply inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium;
+  @apply inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-[11.5px] font-semibold whitespace-nowrap;
+}
+@utility chip {
+  @apply inline-flex items-center gap-1 rounded-full border border-line bg-white px-3 py-1 text-[12.5px] text-muted transition hover:border-ink hover:text-ink;
+}
+@utility chip-on {
+  @apply chip border-ink bg-ink text-white hover:text-white;
+}
+@utility choice {
+  @apply cursor-pointer rounded-xl border-[1.5px] border-line bg-white transition has-[:checked]:border-accent has-[:checked]:bg-accent-soft;
 }

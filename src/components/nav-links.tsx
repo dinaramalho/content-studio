@@ -2,29 +2,35 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { Suspense } from 'react'
+import { Suspense, type ReactNode } from 'react'
+import { CalendarIcon, ChartIcon, InboxIcon, PaletteIcon, PlusIcon } from '@/components/icons'
 
 const LINKS = [
-  { href: '/', label: 'Painel' },
-  { href: '/ideias', label: 'Ideias' },
-  { href: '/conteudos', label: 'Revisão' },
-  { href: '/calendario', label: 'Calendário' },
-  { href: '/resultados', label: 'Resultados' },
-  { href: '/marca', label: 'Marca' },
+  { href: '/conteudos', label: 'Revisão', Icon: InboxIcon, badge: true },
+  { href: '/criar', label: 'Criar', Icon: PlusIcon },
+  { href: '/calendario', label: 'Calendário', Icon: CalendarIcon },
+  { href: '/resultados', label: 'Resultados', Icon: ChartIcon },
+  { href: '/marca', label: 'Marca', Icon: PaletteIcon },
 ]
 
-function Links({ pathname }: { pathname: string | null }) {
+function Links({ pathname, badge }: { pathname: string | null; badge: ReactNode }) {
   return (
-    <nav className="flex gap-1 overflow-x-auto md:flex-col">
-      {LINKS.map((l) => {
-        const active = pathname !== null && (l.href === '/' ? pathname === '/' : pathname.startsWith(l.href))
+    <nav className="flex gap-1.5 md:flex-col">
+      {LINKS.map(({ href, label, Icon, badge: hasBadge }) => {
+        const active = pathname !== null && pathname.startsWith(href)
         return (
           <Link
-            key={l.href}
-            href={l.href}
-            className={`whitespace-nowrap rounded-lg px-3 py-2 text-sm ${active ? 'bg-ink text-white' : 'text-stone-600 hover:bg-soft'}`}
+            key={href}
+            href={href}
+            title={label}
+            aria-label={label}
+            aria-current={active ? 'page' : undefined}
+            className={`relative grid size-11 place-items-center rounded-xl transition ${
+              active ? 'bg-ink-2 text-white' : 'text-[#8c877e] hover:bg-[#2a2825] hover:text-white'
+            }`}
           >
-            {l.label}
+            <Icon className="size-5" />
+            {hasBadge ? badge : null}
           </Link>
         )
       })}
@@ -32,15 +38,15 @@ function Links({ pathname }: { pathname: string | null }) {
   )
 }
 
-function ActiveLinks() {
-  return <Links pathname={usePathname()} />
+function ActiveLinks({ badge }: { badge: ReactNode }) {
+  return <Links pathname={usePathname()} badge={badge} />
 }
 
-/** O caminho atual só existe em runtime: mostra os links sem destaque enquanto não chega. */
-export function NavLinks() {
+/** Barra de ícones. O caminho atual só existe em runtime: mostra os links sem destaque enquanto não chega. */
+export function NavRail({ badge }: { badge: ReactNode }) {
   return (
-    <Suspense fallback={<Links pathname={null} />}>
-      <ActiveLinks />
+    <Suspense fallback={<Links pathname={null} badge={badge} />}>
+      <ActiveLinks badge={badge} />
     </Suspense>
   )
 }

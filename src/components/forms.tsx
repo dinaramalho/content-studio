@@ -17,10 +17,12 @@ export function SubmitButton({
   name?: string
   value?: string
 }) {
-  const { pending } = useFormStatus()
+  const { pending, data } = useFormStatus()
+  // Com vários botões no mesmo formulário, só o que foi carregado mostra o estado de espera.
+  const mine = pending && (!name || value === undefined || data?.get(name) === value)
   return (
     <button type="submit" className={className} disabled={pending} name={name} value={value}>
-      {pending ? (
+      {mine ? (
         <>
           <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />
           {pendingText ?? 'A trabalhar…'}

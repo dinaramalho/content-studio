@@ -12,7 +12,7 @@ import { graph, publishOne } from '@/lib/publish'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { requireUser, supabaseServer } from '@/lib/supabase/server'
 import { lisbonLocalToUtc } from '@/lib/time'
-import { CHANNELS, PLATFORMS, slideSchema, type Brand, type ContentItem, type Publication } from '@/lib/types'
+import { CHANNELS, PLATFORMS, slideSchema, type Brand, type ContentItem, type Platform, type Publication } from '@/lib/types'
 
 export type ActionState = { ok: boolean; message: string } | null
 
@@ -26,7 +26,7 @@ export async function signIn(_: ActionState, formData: FormData): Promise<Action
   const supabase = await supabaseServer()
   const { error } = await supabase.auth.signInWithPassword({ email, password })
   if (error) return fail('Email ou palavra-passe errados.')
-  redirect('/')
+  redirect('/conteudos')
 }
 
 export async function signOut() {
@@ -124,7 +124,7 @@ export async function addIdea(_: ActionState, formData: FormData): Promise<Actio
   const title = String(formData.get('title') ?? '').trim()
   if (title.length < 3) return fail('Escreve a ideia (pelo menos 3 caracteres).')
   const { supabase } = await requireUser()
-  const { error } = await supabase.from('ideas').insert({
+  const { error } = await supabase.from('topics').insert({
     brand_id: String(formData.get('brand_id')),
     title,
     notes: String(formData.get('notes') ?? '').trim(),
@@ -137,7 +137,7 @@ export async function addIdea(_: ActionState, formData: FormData): Promise<Actio
 
 export async function discardIdea(formData: FormData) {
   const { supabase } = await requireUser()
-  await supabase.from('ideas').update({ status: 'discarded' }).eq('id', String(formData.get('id')))
+  await supabase.from('topics').update({ status: 'discarded' }).eq('id', String(formData.get('id')))
   refresh()
 }
 
@@ -157,12 +157,12 @@ export async function generateFromIdea(_: ActionState, formData: FormData): Prom
   let newId: string
   try {
     const { supabase } = await requireUser()
-    let ideaId = String(formData.get('idea_id') ?? '') || null
+    let topicId = String(formData.get('topic_id') ?? '') || null
     let brandId = String(formData.get('brand_id') ?? '')
     let idea: { title: string; notes: string; source_url: string | null }
 
-    if (ideaId) {
-      const { data, error } = await supabase.from('ideas').select('*').eq('id', ideaId).single()
+    if (topicId) {
+      const { data, error } = await supabase.from('topics').select('*').eq('id', topicId).single()
       if (error || !data) return fail('Ideia não encontrada.')
       idea = data
       brandId = data.brand_id
@@ -170,9 +170,9 @@ export async function generateFromIdea(_: ActionState, formData: FormData): Prom
       const title = String(formData.get('title') ?? '').trim()
       if (title.length < 3) return fail('Escreve a ideia (pelo menos 3 caracteres).')
       idea = { title, notes: String(formData.get('notes') ?? '').trim(), source_url: null }
-      const { data, error } = await supabase.from('ideas').insert({ brand_id: brandId, ...idea }).select('id').single()
+      const { data, error } = await supabase.from('topics').insert({ brand_id: brandId, ...idea, origin: 'manual' }).select('id').single()
       if (error) throw error
-      ideaId = data.id
+      topicId = data.id
     }
 
     const brand = await loadBrand(brandId)
@@ -183,7 +183,7 @@ export async function generateFromIdea(_: ActionState, formData: FormData): Prom
       .from('content_items')
       .insert({
         brand_id: brand.id,
-        idea_id: ideaId,
+        topic_id: topicId,
         format,
         intent,
         skills_used: gen.skills,
@@ -202,7 +202,7 @@ export async function generateFromIdea(_: ActionState, formData: FormData): Prom
 
     const urls = await renderAndUpload(brand, newId, gen.slides)
     await supabase.from('content_items').update({ asset_urls: urls, rendered_at: new Date().toISOString() }).eq('id', newId)
-    await supabase.from('ideas').update({ status: 'used' }).eq('id', ideaId)
+    await supabase.from('topics').update({ status: 'used' }).eq('id', topicId)
   } catch (e) {
     return fail(`Falhou a geração: ${errMsg(e)}`)
   }
@@ -211,13 +211,13 @@ export async function generateFromIdea(_: ActionState, formData: FormData): Prom
 
 // ─── Editar / rever ────────────────────────────────────────────────────────
 async function loadItem(id: string) {
-  const { supabase } = await requireUser()
+  const { supabase, user } = await requireUser()
   const { data, error } = await supabase.from('content_items').select('*, brand:brands(*)').eq('id', id).single()
   if (error || !data) throw new Error('Conteúdo não encontrado.')
-  return { supabase, item: data as ContentItem & { brand: Brand } }
+  return { supabase, user, item: data as ContentItem & { brand: Brand } }
 }
 
-const EDITABLE: ContentItem['status'][] = ['draft', 'approved', 'rejected', 'failed']
+const EDITABLE: ContentItem['status'][] = ['draft', 'in_review', 'approved', 'rejected', 'failed']
 
 export async function saveContent(_: ActionState, formData: FormData): Promise<ActionState> {
   const id = String(formData.get('id'))
@@ -256,8 +256,8 @@ export async function reviseWithAI(_: ActionState, formData: FormData): Promise<
     const { supabase, item } = await loadItem(id)
     if (!EDITABLE.includes(item.status)) return fail('Cancela o agendamento antes de editar.')
     let idea = { title: item.hook, notes: '', source_url: null as string | null }
-    if (item.idea_id) {
-      const { data } = await supabase.from('ideas').select('title, notes, source_url').eq('id', item.idea_id).single()
+    if (item.topic_id) {
+      const { data } = await supabase.from('topics').select('title, notes, source_url').eq('id', item.topic_id).single()
       if (data) idea = data
     }
     const [learnings, recentHooks] = await Promise.all([getLearnings(item.brand.id), getRecentHooks(item.brand.id)])
@@ -283,6 +283,8 @@ export async function reviseWithAI(_: ActionState, formData: FormData): Promise<
         model: gen.model,
         skills_used: gen.skills,
         status: 'draft',
+        approved_at: null,
+        approved_by: null,
         asset_urls: urls,
         rendered_at: new Date().toISOString(),
       })
@@ -296,26 +298,67 @@ export async function reviseWithAI(_: ActionState, formData: FormData): Promise<
 }
 
 // ─── Decidir ───────────────────────────────────────────────────────────────
-export async function approveContent(_: ActionState, formData: FormData): Promise<ActionState> {
+const DECISIONS = ['approve', 'schedule', 'publish'] as const
+
+/**
+ * Painel de decisão: aprova com o canal e as plataformas escolhidos e, conforme o botão,
+ * fica só aprovado, agenda para a hora escolhida ou publica já. Tudo num passo.
+ */
+export async function decideContent(_: ActionState, formData: FormData): Promise<ActionState> {
   const id = String(formData.get('id'))
+  const decision = z.enum(DECISIONS).catch('approve').parse(formData.get('decision'))
   const channel = z.enum(CHANNELS).safeParse(formData.get('channel'))
   if (!channel.success) return fail('Escolhe o canal: orgânico, pago ou ambos.')
-  const platforms = formData.getAll('platforms').map(String).filter((p) => (PLATFORMS as readonly string[]).includes(p))
+  const platforms = formData.getAll('platforms').map(String).filter((p): p is Platform => (PLATFORMS as readonly string[]).includes(p))
   if (channel.data !== 'paid' && platforms.length === 0) return fail('Escolhe pelo menos uma plataforma.')
+  if (channel.data === 'paid' && decision !== 'approve') return fail('Conteúdo só pago: a criação de campanhas chega na Fase 3.')
+
+  let when: Date | null = null
+  if (decision === 'schedule') {
+    const raw = String(formData.get('when') ?? '')
+    const local = raw === 'custom' ? String(formData.get('when_custom') ?? '') : raw
+    if (!local) return fail('Escolhe quando publicar.')
+    try {
+      when = lisbonLocalToUtc(local)
+    } catch {
+      return fail('Data inválida.')
+    }
+    if (when.getTime() < Date.now() - 60_000) return fail('Essa hora já passou. Usa "Publicar já".')
+  }
+
+  const results: Awaited<ReturnType<typeof publishOne>>[] = []
   try {
-    const { supabase, item } = await loadItem(id)
+    const { supabase, user, item } = await loadItem(id)
     if (!EDITABLE.includes(item.status)) return fail('Este conteúdo já está agendado ou publicado.')
     if (platforms.includes('instagram') && item.asset_urls.length > 10) return fail('O Instagram aceita no máximo 10 imagens.')
+    // Aprovação humana explícita: fica registado quem aprovou e quando (a base de dados exige-o).
+    const approval = { approved_at: new Date().toISOString(), approved_by: user.id }
     const { error } = await supabase
       .from('content_items')
-      .update({ status: 'approved', channel: channel.data, platforms, review_notes: '' })
+      .update({ status: 'approved', channel: channel.data, platforms, review_notes: '', ...approval })
       .eq('id', id)
     if (error) throw error
+
+    if (decision !== 'approve') {
+      assertSchedulable({ ...item, ...approval, status: 'approved', channel: channel.data, platforms })
+      await supabase.from('content_items').update({ status: 'scheduled' }).eq('id', id)
+      if (decision === 'schedule') {
+        await createPublications(id, user.id, platforms, when!, 'scheduled')
+      } else {
+        const pubs = await createPublications(id, user.id, platforms, new Date(), 'publishing')
+        for (const p of pubs) results.push(await publishOne({ ...p, attempts: 3 })) // sem novas tentativas automáticas
+      }
+    }
   } catch (e) {
     return fail(errMsg(e))
   }
   refresh()
-  return { ok: true, message: 'Aprovado.' }
+  if (decision === 'approve') return { ok: true, message: 'Aprovado.' }
+  if (decision === 'schedule') return { ok: true, message: 'Aprovado e agendado.' }
+  const failed = results.filter((r) => !r.ok)
+  return failed.length
+    ? fail(`Falhou em ${failed.map((f) => `${f.platform}: ${f.error}`).join(' · ')}`)
+    : { ok: true, message: 'Publicado.' }
 }
 
 export async function rejectContent(_: ActionState, formData: FormData): Promise<ActionState> {
@@ -325,7 +368,10 @@ export async function rejectContent(_: ActionState, formData: FormData): Promise
   try {
     const { supabase, item } = await loadItem(id)
     if (!EDITABLE.includes(item.status)) return fail('Cancela o agendamento antes de rejeitar.')
-    await supabase.from('content_items').update({ status: 'rejected', review_notes: feedback }).eq('id', id)
+    await supabase
+      .from('content_items')
+      .update({ status: 'rejected', review_notes: feedback, approved_at: null, approved_by: null })
+      .eq('id', id)
     if (feedback && remember) {
       await supabase.from('learnings').insert({ brand_id: item.brand_id, text: feedback, source: 'feedback' })
     }
@@ -352,56 +398,36 @@ async function createPublications(itemId: string, ownerId: string, platforms: st
     permalink: null,
     published_at: null,
   }))
-  const { data, error } = await admin
+  // Desde a 0004 já não há unique (content_item_id, platform) para o upsert: reaproveita-se a
+  // publicação anterior da mesma plataforma (cancelada/falhada) ou cria-se uma nova.
+  const { data: existing, error: exErr } = await admin
     .from('publications')
-    .upsert(rows, { onConflict: 'content_item_id,platform' })
-    .select('*')
-  if (error) throw new Error(error.message)
-  return (data ?? []) as Publication[]
+    .select('id, platform')
+    .eq('content_item_id', itemId)
+    .in('platform', platforms)
+    .neq('status', 'published')
+    .order('created_at', { ascending: false })
+  if (exErr) throw new Error(exErr.message)
+  const reuse = new Map<string, string>()
+  for (const p of existing ?? []) if (!reuse.has(p.platform)) reuse.set(p.platform, p.id)
+
+  const out: Publication[] = []
+  for (const row of rows) {
+    const id = reuse.get(row.platform)
+    const query = id
+      ? admin.from('publications').update(row).eq('id', id)
+      : admin.from('publications').insert(row)
+    const { data, error } = await query.select('*').single()
+    if (error) throw new Error(error.message)
+    out.push(data as Publication)
+  }
+  return out
 }
 
 function assertSchedulable(item: ContentItem) {
-  if (item.status !== 'approved') throw new Error('Aprova o conteúdo antes de agendar.')
+  if (item.status !== 'approved' || !item.approved_at) throw new Error('Aprova o conteúdo antes de agendar.')
   if (item.channel === 'paid') throw new Error('Conteúdo só pago: a criação de campanhas chega na Fase 3.')
   if (item.asset_urls.length === 0) throw new Error('Não há slides renderizados.')
-}
-
-export async function scheduleContent(_: ActionState, formData: FormData): Promise<ActionState> {
-  const id = String(formData.get('id'))
-  const local = String(formData.get('when') ?? '')
-  try {
-    const when = lisbonLocalToUtc(local)
-    if (when.getTime() < Date.now() - 60_000) return fail('Essa hora já passou. Usa "Publicar agora".')
-    const { supabase, item } = await loadItem(id)
-    assertSchedulable(item)
-    const { data: auth } = await supabase.auth.getUser()
-    await createPublications(id, auth.user!.id, item.platforms, when, 'scheduled')
-    await supabase.from('content_items').update({ status: 'scheduled' }).eq('id', id)
-  } catch (e) {
-    return fail(errMsg(e))
-  }
-  refresh()
-  return { ok: true, message: 'Agendado.' }
-}
-
-export async function publishNow(_: ActionState, formData: FormData): Promise<ActionState> {
-  const id = String(formData.get('id'))
-  const results: Awaited<ReturnType<typeof publishOne>>[] = []
-  try {
-    const { supabase, item } = await loadItem(id)
-    assertSchedulable(item)
-    const { data: auth } = await supabase.auth.getUser()
-    await supabase.from('content_items').update({ status: 'scheduled' }).eq('id', id)
-    const pubs = await createPublications(id, auth.user!.id, item.platforms, new Date(), 'publishing')
-    for (const p of pubs) results.push(await publishOne({ ...p, attempts: 3 })) // sem novas tentativas automáticas
-  } catch (e) {
-    return fail(errMsg(e))
-  }
-  refresh()
-  const failed = results.filter((r) => !r.ok)
-  return failed.length
-    ? fail(`Falhou em ${failed.map((f) => `${f.platform}: ${f.error}`).join(' · ')}`)
-    : { ok: true, message: 'Publicado.' }
 }
 
 export async function cancelSchedule(formData: FormData) {
@@ -420,7 +446,11 @@ export async function cancelSchedule(formData: FormData) {
 export async function backToDraft(formData: FormData) {
   const id = String(formData.get('id'))
   const { supabase } = await requireUser()
-  await supabase.from('content_items').update({ status: 'draft' }).eq('id', id).in('status', ['approved', 'rejected', 'failed'])
+  await supabase
+    .from('content_items')
+    .update({ status: 'draft', approved_at: null, approved_by: null })
+    .eq('id', id)
+    .in('status', ['in_review', 'approved', 'rejected', 'failed'])
   refresh()
 }
 

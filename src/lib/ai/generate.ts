@@ -56,9 +56,15 @@ export function buildPrompt(input: GenerateInput): { system: string; user: strin
       ? 'Formato: carrossel de Instagram com 5 a 8 slides (1 capa, 3-6 de conteúdo, 1 CTA). Cada slide deve fazer sentido sozinho e puxar para o seguinte.'
       : 'Formato: imagem única. Devolve exatamente 1 slide do tipo "cover" com uma ideia forte e clara.'
 
+  const LANGUAGE_INSTRUCTION: Record<string, string> = {
+    'pt-PT': 'português europeu (PT-PT), nunca português do Brasil',
+    en: 'inglês (English), natural e idiomático, nunca traduzido à letra do português',
+    es: 'espanhol (español) de Espanha, natural e idiomático',
+  }
+
   const system = [
     `És a estratega de conteúdo e copywriter da marca "${brand.name}".`,
-    `Escreves em ${brand.language === 'pt-PT' ? 'português europeu (PT-PT), nunca português do Brasil' : brand.language}.`,
+    `Escreves em ${LANGUAGE_INSTRUCTION[brand.language] ?? brand.language}. Slides, legenda e hashtags, tudo nessa língua.`,
     'Escreves como uma pessoa, não como uma IA: frases concretas, sem clichés ("desbloqueia", "mergulha", "no mundo de hoje"), sem emojis em excesso, sem exageros que não possas provar.',
     'Nunca inventes testemunhos, números, resultados, prémios ou escassez.',
     '',
