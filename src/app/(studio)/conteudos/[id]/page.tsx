@@ -2,15 +2,17 @@ import { notFound } from 'next/navigation'
 import { Suspense } from 'react'
 import { backToDraft, cancelSchedule, rejectContent, reviseWithAI, saveContent } from '@/app/actions'
 import { DecisionPanel } from '@/components/decision-panel'
+import { ManualPublish, type Snapshot } from '@/components/manual-publish'
 import { ActionForm, SubmitButton } from '@/components/forms'
 import { PhonePreview } from '@/components/phone-preview'
 import { parseStatus, ReviewQueue } from '@/components/review-queue'
 import { SlidesEditor } from '@/components/slides-editor'
 import { ChannelBadge, ClaudeNote, Skeleton, StatusBadge, StepTitle } from '@/components/ui'
 import { INTENT_LABEL } from '@/lib/ai/skills'
+import { env } from '@/lib/env'
 import { supabaseServer } from '@/lib/supabase/server'
 import { formatLisbon, suggestSlots, utcToLisbonLocal } from '@/lib/time'
-import { CHANNEL_LABEL, type Brand, type ContentItem, type Publication } from '@/lib/types'
+import { buildCaption, CHANNEL_LABEL, type Brand, type ContentItem, type Publication } from '@/lib/types'
 
 const EDITABLE = ['draft', 'in_review', 'approved', 'rejected', 'failed']
 
@@ -35,6 +37,12 @@ async function Review({ params, searchParams }: { params: Promise<{ id: string }
     .neq('status', 'cancelled')
     .order('platform')
   const pubs = (pubData ?? []) as Publication[]
+  const manualPubs = pubs.filter((p) => p.method === 'manual')
+  const apiPubs = pubs.filter((p) => p.method !== 'manual')
+  const { data: snapData } = pubs.length
+    ? await supabase.from('metric_snapshots').select('publication_id, age, metrics, source').in('publication_id', pubs.map((p) => p.id))
+    : { data: [] }
+  const manualMode = env().PUBLISH_MODE === 'manual'
   const editable = EDITABLE.includes(item.status)
   const now = new Date()
   const handle = item.brand.handle || item.brand.name.toLowerCase().replace(/\s+/g, '')
@@ -112,16 +120,35 @@ async function Review({ params, searchParams }: { params: Promise<{ id: string }
             initialChannel={item.channel ?? item.suggested_channel ?? 'organic'}
             suggested={item.suggested_channel}
             platforms={item.platforms.length ? item.platforms : ['instagram', 'facebook']}
+            manual={manualMode}
             slots={suggestSlots(now)}
             customDefault={`${utcToLisbonLocal(new Date(now.getTime() + 86_400_000)).slice(0, 10)}T19:00`}
           />
         ) : null}
 
-        {pubs.length ? (
+        {manualPubs.length ? (
+          <ManualPublish
+            itemId={item.id}
+            images={item.asset_urls}
+            caption={buildCaption(item.caption, item.hashtags)}
+            fbPageId={item.brand.fb_page_id}
+            pubs={manualPubs}
+            snapshots={(snapData ?? []) as Snapshot[]}
+          />
+        ) : null}
+
+        {item.status === 'scheduled' && manualPubs.some((p) => p.status === 'scheduled') && !apiPubs.length ? (
+          <form action={cancelSchedule}>
+            <input type="hidden" name="id" value={item.id} />
+            <button className="text-[13px] text-muted hover:text-red-700" type="submit">Cancelar (volta a aprovado)</button>
+          </form>
+        ) : null}
+
+        {apiPubs.length ? (
           <div>
             <StepTitle>Publicações</StepTitle>
             <div className="divide-y divide-line rounded-xl border border-line">
-              {pubs.map((p) => (
+              {apiPubs.map((p) => (
                 <div key={p.id} className="space-y-1 p-3.5 text-[13px]">
                   <div className="flex items-center justify-between">
                     <span className="font-semibold capitalize">{p.platform}</span>
@@ -137,7 +164,7 @@ async function Review({ params, searchParams }: { params: Promise<{ id: string }
                 </div>
               ))}
             </div>
-            {item.status === 'scheduled' && pubs.some((p) => p.status === 'scheduled') ? (
+            {item.status === 'scheduled' && apiPubs.some((p) => p.status === 'scheduled') ? (
               <form action={cancelSchedule} className="mt-2">
                 <input type="hidden" name="id" value={item.id} />
                 <button className="btn-danger w-full" type="submit">Cancelar agendamento</button>

@@ -66,12 +66,16 @@ export type ContentItem = {
   updated_at: string
 }
 
+export type PublishMethod = 'manual' | 'api'
+
 export type Publication = {
   id: string
   owner_id: string
   content_item_id: string
   platform: Platform
   account_id: string | null
+  /** manual = a pessoa publica e marca como publicado; api = o cron publica pela Meta. */
+  method: PublishMethod
   status: 'scheduled' | 'publishing' | 'published' | 'failed' | 'cancelled'
   scheduled_at: string
   published_at: string | null
@@ -106,4 +110,32 @@ export function buildCaption(caption: string, hashtags: string[]): string {
     .slice(0, 30)
   const full = tags.length ? `${caption.trim()}\n\n${tags.join(' ')}` : caption.trim()
   return full.slice(0, 2200)
+}
+
+/** Métricas que se registam à mão (nomes iguais aos da API da Meta). Usa-se `views`, nunca `impressions`/`plays`. */
+export const MANUAL_METRICS = [
+  { key: 'views', label: 'Visualizações' },
+  { key: 'reach', label: 'Alcance' },
+  { key: 'likes', label: 'Gostos' },
+  { key: 'comments', label: 'Comentários' },
+  { key: 'saved', label: 'Guardados' },
+  { key: 'shares', label: 'Partilhas' },
+] as const
+
+export const METRIC_AGES = ['24h', '48h', '7d', '30d'] as const
+export type MetricAge = (typeof METRIC_AGES)[number]
+
+/**
+ * Lê as métricas de um formulário: campo vazio fica de fora ("sem dados"), nunca 0.
+ * Devolve null se nenhum campo foi preenchido; lança erro se algum valor não for um inteiro ≥ 0.
+ */
+export function parseManualMetrics(get: (key: string) => string | null): Record<string, number> | null {
+  const out: Record<string, number> = {}
+  for (const { key, label } of MANUAL_METRICS) {
+    const raw = (get(key) ?? '').replace(/[\s.]/g, '').trim()
+    if (raw === '') continue
+    if (!/^\d+$/.test(raw)) throw new Error(`${label}: escreve um número inteiro (ou deixa vazio se não souberes).`)
+    out[key] = Number(raw)
+  }
+  return Object.keys(out).length ? out : null
 }

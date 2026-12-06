@@ -7,7 +7,10 @@ const schema = z.object({
   SUPABASE_SECRET_KEY: z.string().min(1),
   ANTHROPIC_API_KEY: z.string().min(1),
   ANTHROPIC_MODEL: z.string().default('claude-sonnet-5-5'),
-  META_ACCESS_TOKEN: z.string().min(1),
+  /** Só para publicar pela API (PUBLISH_MODE=api). Na publicação manual não é preciso. */
+  META_ACCESS_TOKEN: z.string().optional(),
+  /** manual (por omissão): a pessoa publica e marca como publicado. api: o cron publica pela Meta. */
+  PUBLISH_MODE: z.enum(['manual', 'api']).default('manual'),
   META_GRAPH_VERSION: z.string().default('v25.0'),
   META_IG_METRICS: z.string().default('reach,likes,comments,saved,shares,total_interactions'),
   CRON_SECRET: z.string().min(24, 'CRON_SECRET deve ter pelo menos 24 caracteres'),

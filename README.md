@@ -9,9 +9,12 @@ Ideia + intenção (orgânico | pago) ──► Claude gera com as skills certas
       ──► Slides renderizados em JPEG 1080×1350 com as cores da marca
       ──► Revisão: editar · pedir alterações ao Claude · rejeitar (vira aprendizagem)
       ──► Decidir canal: 🟢 orgânico · 🟠 pago · 🔵 ambos
-      ──► Agendar / publicar agora (Instagram + Facebook)       ◄── Supabase Cron, a cada 5 min
-      ──► Métricas ~24 h depois · candidatos a boost            ◄── Supabase Cron, de hora a hora
+      ──► Agendar (lembrete) / publicar já
+      ──► Publicar à mão: ZIP dos slides · copiar legenda · marcar como publicado
+      ──► Métricas registadas à mão (24h · 48h · 7d · 30d) · candidatos a boost
 ```
+
+> **Publicação manual (por omissão, `PUBLISH_MODE=manual`).** Até a ligação à Meta estar feita (fases finais do [roadmap](docs/ROADMAP.md)), a app prepara tudo e és tu que publicas no Instagram/Facebook. Na hora agendada aparece um aviso no estúdio. Com `PUBLISH_MODE=api` e `META_ACCESS_TOKEN`, o cron publica e recolhe métricas sozinho, como antes.
 
 ## Fases
 
@@ -29,13 +32,13 @@ Ideia + intenção (orgânico | pago) ──► Claude gera com as skills certas
 
 ### 1. Supabase
 1. Cria um projeto em [supabase.com](https://supabase.com) (região UE).
-2. **SQL Editor** → cola e corre, por ordem, `supabase/migrations/0001_init.sql`, `0002_skills.sql`, `0003_grants.sql` e `0004_replica.sql`.
+2. **SQL Editor** → cola e corre, por ordem, `supabase/migrations/0001_init.sql`, `0002_skills.sql`, `0003_grants.sql`, `0004_replica.sql` e `0005_manual_publishing.sql`.
 3. **Authentication → Users → Add user**: cria o teu utilizador (email + palavra-passe).
 4. **Authentication → Sign In / Providers**: desliga *Allow new users to sign up*.
 5. **Project Settings → API**: copia o URL, a *publishable key* e a *secret key*.
 
-### 2. Meta (Instagram + Facebook)
-A conta de Instagram tem de ser **profissional** e estar **ligada a uma Página de Facebook**.
+### 2. Meta (Instagram + Facebook) — só para publicação automática
+**Na publicação manual podes saltar este passo.** A conta de Instagram tem de ser **profissional** e estar **ligada a uma Página de Facebook**.
 
 1. Em [developers.facebook.com](https://developers.facebook.com) cria uma app do tipo **Business**.
 2. No **Business Manager → Definições → Utilizadores do sistema**: cria um utilizador de sistema (Admin), **atribui-lhe a Página** (e a conta de Instagram) e a app.

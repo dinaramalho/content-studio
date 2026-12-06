@@ -10,6 +10,7 @@ const MAX_ATTEMPTS = 3
 
 export function graph(): Graph {
   const e = env()
+  if (!e.META_ACCESS_TOKEN) throw new Error('Publicação pela API desligada: falta META_ACCESS_TOKEN.')
   return new Graph({ accessToken: e.META_ACCESS_TOKEN, version: e.META_GRAPH_VERSION })
 }
 
@@ -97,6 +98,8 @@ export async function publishDue(maxRows = 5): Promise<PublishResult[]> {
   const admin = supabaseAdmin()
   const { data, error } = await admin.rpc('claim_due_publications', { max_rows: maxRows })
   if (error) throw new Error(`Erro ao reservar publicações: ${error.message}`)
+  // Só publicações com method = 'api' chegam aqui (ver 0005); na publicação manual a lista vem vazia.
+  if (!data?.length) return []
   const g = graph()
   const results: PublishResult[] = []
   for (const pub of (data ?? []) as Publication[]) results.push(await publishOne(pub, g))

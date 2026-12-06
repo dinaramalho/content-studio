@@ -24,6 +24,27 @@ async function DraftsBadge() {
   )
 }
 
+/** Aviso quando chega a hora de publicar à mão um conteúdo agendado (lembrete). */
+async function DueBanner() {
+  const supabase = await supabaseServer()
+  const { data } = await supabase
+    .from('publications')
+    .select('content_item_id, platform, scheduled_at')
+    .eq('method', 'manual')
+    .eq('status', 'scheduled')
+    .lte('scheduled_at', new Date().toISOString())
+    .order('scheduled_at')
+    .limit(20)
+  if (!data?.length) return null
+  const items = [...new Set(data.map((p) => p.content_item_id))]
+  return (
+    <div className="border-b border-[#f0d58a] bg-[#fff3c9] px-4 py-2 text-[13px] text-[#6b4d08]">
+      {items.length === 1 ? 'Tens 1 conteúdo para publicar agora.' : `Tens ${items.length} conteúdos para publicar agora.`}{' '}
+      <Link href={`/conteudos/${items[0]}`} className="font-semibold underline">Publicar à mão</Link>
+    </div>
+  )
+}
+
 /** Menu da marca no fundo da barra: trocar de marca, ir às definições, sair. */
 async function BrandMenu() {
   const brands = await getBrands()
@@ -82,7 +103,12 @@ export default function StudioLayout({ children }: LayoutProps<'/'>) {
           </Suspense>
         </div>
       </aside>
-      <main className="min-w-0 flex-1 md:overflow-y-auto">{children}</main>
+      <main className="min-w-0 flex-1 md:overflow-y-auto">
+        <Suspense fallback={null}>
+          <DueBanner />
+        </Suspense>
+        {children}
+      </main>
     </div>
   )
 }
