@@ -10,8 +10,8 @@ Spec: [SPEC-meta.md](SPEC-meta.md). Marca `[x]` só quando estiver feito **e** c
 - [x] Auth (Supabase Auth, utilizador único, `ALLOWED_EMAILS`)
 - [x] Tabelas do modelo de dados da spec — migração 0004 (`accounts`, `topics`, `publications`, `metric_snapshots`, `account_daily`, `paid_candidates`, `growth_log`, `lessons_log`); `contents` mantém o nome `content_items`
 - [x] App Meta criada (tipo Business)
-- [ ] Facebook Login for Business — _↔ diverge: hoje usa token de utilizador de sistema sem expiração, em variável de ambiente_
-- [x] Guardar tokens encriptados no servidor (tabela `accounts`, AES-256-GCM) — por agora importados do token de utilizador de sistema em **Marca → Ligar contas**
+- [ ] Facebook Login for Business — _código feito (`/api/meta/login` → `/api/meta/callback`, config_id + state); falta configurar a app na Meta e testar o login real_
+- [x] Guardar tokens encriptados no servidor (tabela `accounts`, AES-256-GCM) — gravados pelo login em **Marca → Ligar com Facebook**
 - [x] Cron de verificação dos tokens (`debug_token`, `/api/cron/tokens`) + aviso no estúdio para voltar a ligar a conta
 - [x] `META_GRAPH_VERSION` → v26.0 (última com changelog publicado em dez. 2026; a v27.0 aparece na doc mas sem changelog — rever quando sair)
 
@@ -73,3 +73,27 @@ Spec: [SPEC-meta.md](SPEC-meta.md). Marca `[x]` só quando estiver feito **e** c
 - [ ] Webhooks de comentários
 - [ ] Regras "comenta PALAVRA e envio-te X" (opcional: só depois de seguir a conta)
 - [ ] Envio de DMs (`instagram_manage_messages`)
+
+## Fase 9 — Abrir a outros utilizadores (Advanced Access)
+
+> Só quando houver decisão de abrir a app a terceiros. Até lá, poucas pessoas de confiança entram como **testers** da app na Meta (App roles) + `ALLOWED_EMAILS`, com Standard Access. Estimativa do lado da Meta: 2–6 semanas, com 1–2 recusas pelo caminho. Confirmar os requisitos atuais na documentação da Meta antes de começar.
+
+**Pré-requisito:** login no browser (Fase 1) a funcionar para a conta própria e testado com 1–2 testers.
+
+### Meta
+- [ ] Verificação do negócio no portfólio empresarial (nome, morada, NIF e certidão a bater certo com o site) — pode correr em paralelo com o resto
+- [ ] Confirmar se é exigida Access Verification (Tech Provider) para aceder a ativos de outros negócios
+- [ ] Páginas públicas: política de privacidade, termos, instruções / callback de eliminação de dados
+- [ ] Ícone, categoria e detalhes da app preenchidos
+- [ ] App Review por permissão (só as necessárias): `instagram_basic`, `instagram_content_publish`, `instagram_manage_insights`, `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `business_management` (+ `instagram_manage_messages`, `ads_*` quando as Fases 6 e 8 existirem)
+  - [ ] Descrição concreta do uso de cada permissão
+  - [ ] Vídeo de ponta a ponta por permissão (login → escolher conta → usar a permissão)
+  - [ ] Conta de teste para o revisor entrar na app
+- [ ] App em modo Live
+
+### App
+- [ ] Registo de utilizadores e convites (hoje: registos desligados + `ALLOWED_EMAILS`)
+- [ ] Limites de uso / planos e pagamentos (a geração com Claude tem custo por conteúdo)
+- [ ] Crons preparados para volume de vários utilizadores (lotes, rate limits por conta)
+- [ ] RGPD: contrato de tratamento de dados, eliminação a pedido (incluindo tokens em `accounts`), registo de atividade
+- [ ] Apoio a clientes (contacto, estado das ligações, mensagens de erro claras)

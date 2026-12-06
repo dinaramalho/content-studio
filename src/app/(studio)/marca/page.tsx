@@ -4,6 +4,7 @@ import { addLearning, connectMetaAccounts, saveBrand, toggleLearning } from '@/a
 import { ActionForm, SubmitButton } from '@/components/forms'
 import { Page as Shell, PageHeader, Skeleton } from '@/components/ui'
 import { BRAND_COOKIE, getBrands } from '@/lib/data'
+import { env } from '@/lib/env'
 import { supabaseServer } from '@/lib/supabase/server'
 import { formatLisbon } from '@/lib/time'
 import type { Brand, BrandColors } from '@/lib/types'
@@ -104,8 +105,10 @@ function BrandForm({ brand }: { brand: Partial<Brand> & Omit<Brand, 'id' | 'slug
   )
 }
 
-async function BrandSettings({ searchParams }: { searchParams: Promise<{ nova?: string }> }) {
-  const { nova } = await searchParams
+type Search = { nova?: string; meta?: string; msg?: string }
+
+async function BrandSettings({ searchParams }: { searchParams: Promise<Search> }) {
+  const { nova, meta, msg } = await searchParams
   const brands = await getBrands()
   const wanted = (await cookies()).get(BRAND_COOKIE)?.value
   const brand = nova ? undefined : (brands.find((b) => b.id === wanted) ?? brands[0])
@@ -134,6 +137,8 @@ async function BrandSettings({ searchParams }: { searchParams: Promise<{ nova?: 
     .select('id, platform, external_id, username, status, token_expires_at, last_checked_at, last_error')
     .eq('brand_id', brand.id)
     .order('platform')
+
+  const hasServerToken = Boolean(env().META_ACCESS_TOKEN)
 
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
@@ -187,15 +192,22 @@ async function BrandSettings({ searchParams }: { searchParams: Promise<{ nova?: 
               ))}
             </ul>
           )}
-          <ActionForm action={connectMetaAccounts} className="space-y-2">
-            <input type="hidden" name="brand_id" value={brand.id} />
-            <p className="text-xs text-muted">
-              Usa o token do utilizador de sistema guardado no servidor e grava as contas desta marca com o token encriptado.
-            </p>
-            <SubmitButton className="btn-ghost w-full" pendingText="A ligar à Meta…">
-              {(accounts ?? []).length ? 'Voltar a ligar contas' : 'Ligar contas'}
-            </SubmitButton>
-          </ActionForm>
+          {meta && msg ? (
+            <p className={`rounded-lg px-3 py-2 text-xs ${meta === 'ok' ? 'bg-[#e5f4ea] text-[#1d6b39]' : 'bg-[#fdecea] text-[#8c1d18]'}`}>{msg}</p>
+          ) : null}
+          {/* Link normal (não fetch): o login acontece na janela da Meta e volta aqui. */}
+          <a href={`/api/meta/login?brand_id=${brand.id}`} className="btn-primary w-full">
+            {(accounts ?? []).length ? 'Voltar a ligar com Facebook' : 'Ligar com Facebook'}
+          </a>
+          <p className="text-xs text-muted">
+            Abre o login da Meta: escolhes a Página e a conta de Instagram e a app guarda o acesso encriptado no servidor.
+          </p>
+          {hasServerToken ? (
+            <ActionForm action={connectMetaAccounts} className="border-t border-line pt-3">
+              <input type="hidden" name="brand_id" value={brand.id} />
+              <SubmitButton className="btn-ghost w-full" pendingText="A ligar à Meta…">Ligar com o token do servidor</SubmitButton>
+            </ActionForm>
+          ) : null}
         </div>
         <a href="/marca?nova=1" className="btn-ghost w-full">+ Nova marca</a>
       </aside>
@@ -208,7 +220,7 @@ export default function Page(props: PageProps<'/marca'>) {
     <Shell>
       <PageHeader title="Marca" eyebrow="Tom de voz, público, cores e ligações à Meta" />
       <Suspense fallback={<Skeleton className="h-96" />}>
-        <BrandSettings searchParams={props.searchParams as Promise<{ nova?: string }>} />
+        <BrandSettings searchParams={props.searchParams as Promise<Search>} />
       </Suspense>
     </Shell>
   )

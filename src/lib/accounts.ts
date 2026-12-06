@@ -157,24 +157,22 @@ export async function checkAccounts(): Promise<CheckResult[]> {
 }
 
 type MePage = { id: string; name: string; access_token?: string; instagram_business_account?: { id: string; username?: string } }
+type BrandRef = { id: string; owner_id: string; ig_user_id: string | null; fb_page_id: string | null }
 
 /**
- * Liga as contas da marca a partir do token do servidor (META_ACCESS_TOKEN, utilizador de sistema),
- * enquanto o Facebook Login for Business não está feito. Guarda, encriptados:
+ * Liga as contas da marca com um token da Meta (do login no browser ou do servidor). Guarda, encriptados:
  *  - Facebook: o token da Página (vem de /me/accounts);
- *  - Instagram: o token do utilizador de sistema (o que já publicava até aqui).
+ *  - Instagram: o token recebido (utilizador de sistema ou utilizador de longa duração).
  * Escolhe a página pelos IDs da marca; sem IDs, só avança se o token tiver uma única página.
  */
-export async function connectFromServerToken(
-  brand: { id: string; owner_id: string; ig_user_id: string | null; fb_page_id: string | null },
-): Promise<{ connected: string[]; pages: MePage[] }> {
+export async function connectWithToken(brand: BrandRef, token: string): Promise<{ connected: string[]; pages: MePage[] }> {
   const e = env()
-  if (!e.META_ACCESS_TOKEN) throw new Error('Não há META_ACCESS_TOKEN no servidor para ligar as contas.')
-  const sysToken = e.META_ACCESS_TOKEN
-  const g = graphWith(sysToken)
+  const g = graphWith(token)
   const res = await g.get<{ data?: MePage[] }>('me/accounts', { fields: 'id,name,access_token,instagram_business_account{id,username}', limit: 50 })
   const pages = res.data ?? []
-  if (pages.length === 0) throw new Error('O token não tem páginas atribuídas. Atribui a página ao utilizador de sistema no Business Manager.')
+  if (pages.length === 0) {
+    throw new Error('A Meta não devolveu nenhuma Página para este login. No login, escolhe a Página (e a conta de Instagram) a que a app pode aceder.')
+  }
 
   const page =
     pages.find((p) => p.id === brand.fb_page_id) ??
@@ -185,9 +183,9 @@ export async function connectFromServerToken(
 
   // Permissões e expiração, se houver app token para o debug_token.
   const appToken = e.META_APP_ID && e.META_APP_SECRET ? `${e.META_APP_ID}|${e.META_APP_SECRET}` : null
-  const inspect = async (token: string) => {
+  const inspect = async (t: string) => {
     if (!appToken) return { scopes: [] as string[], token_expires_at: null, last_checked_at: null }
-    const c = await debugToken(graphWith(appToken), token, appToken)
+    const c = await debugToken(graphWith(appToken), t, appToken)
     if (!c.valid) throw new Error(`Token rejeitado pela Meta: ${c.error}`)
     return { scopes: c.scopes, token_expires_at: c.expiresAt?.toISOString() ?? null, last_checked_at: new Date().toISOString() }
   }
@@ -198,8 +196,9 @@ export async function connectFromServerToken(
   }
   const ig = page.instagram_business_account
   if (ig) {
-    rows.push({ platform: 'instagram', external_id: ig.id, page_id: page.id, username: ig.username ?? null, ...encryptForDb(sysToken), ...(await inspect(sysToken)) })
+    rows.push({ platform: 'instagram', external_id: ig.id, page_id: page.id, username: ig.username ?? null, ...encryptForDb(token), ...(await inspect(token)) })
   }
+  if (rows.length === 0) throw new Error(`A Página ${page.name} veio sem token nem conta de Instagram ligada.`)
 
   const admin = supabaseAdmin()
   const connected: string[] = []
@@ -216,4 +215,17 @@ export async function connectFromServerToken(
   // Mantém os IDs da marca alinhados com as contas ligadas.
   await admin.from('brands').update({ fb_page_id: page.id, ig_user_id: ig?.id ?? brand.ig_user_id }).eq('id', brand.id)
   return { connected, pages: pages.map(publicPage) }
+}
+
+/** Alternativa sem browser: liga com o token de utilizador de sistema guardado no servidor (META_ACCESS_TOKEN). */
+export async function connectFromServerToken(brand: BrandRef) {
+  const token = env().META_ACCESS_TOKEN
+  if (!token) throw new Error('Não há META_ACCESS_TOKEN no servidor para ligar as contas.')
+  return connectWithToken(brand, token)
+}
+
+export function describePages(pages: MePage[]): string {
+  return pages
+    .map((p) => `${p.name} — página ${p.id}` + (p.instagram_business_account ? ` · Instagram @${p.instagram_business_account.username ?? '?'} ${p.instagram_business_account.id}` : ' · sem Instagram ligado'))
+    .join('\n')
 }

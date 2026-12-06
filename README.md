@@ -37,13 +37,16 @@ Ideia + intenção (orgânico | pago) ──► Claude gera com as skills certas
 ### 2. Meta (Instagram + Facebook)
 A conta de Instagram tem de ser **profissional** e estar **ligada a uma Página de Facebook**.
 
-1. Em [developers.facebook.com](https://developers.facebook.com) cria uma app do tipo **Business**.
-2. No **Business Manager → Definições → Utilizadores do sistema**: cria um utilizador de sistema (Admin), **atribui-lhe a Página** (e a conta de Instagram) e a app.
-3. Gera um token desse utilizador de sistema, **sem expiração**, com as permissões:
-   `instagram_basic`, `instagram_content_publish`, `instagram_manage_insights`, `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `business_management`.
-4. Como as contas são do teu próprio negócio, não precisas de App Review.
-5. Em **App Dashboard → Settings → Basic** copia o *App ID* e o *App Secret* (`META_APP_ID`, `META_APP_SECRET`): servem para verificar os tokens com `debug_token`.
-6. Depois do deploy, em **Marca → Ligar contas** a app lê as páginas a que o token tem acesso e grava as contas da marca na tabela `accounts`, com o token **encriptado** (AES-256-GCM, chave `TOKEN_ENC_KEY`). A publicação e as métricas usam sempre o token da conta; sem conta ligada não se agenda.
+1. Em [developers.facebook.com](https://developers.facebook.com) cria uma app do tipo **Business**. Em **App settings → Basic** copia o *App ID* e o *App Secret* (`META_APP_ID`, `META_APP_SECRET`).
+2. Na app, adiciona o produto **Facebook Login for Business** e cria uma **Configuration**:
+   - tipo de token **System-user access token** (recomendado: não expira) — ou *User access token* (expira ~60 dias e é preciso voltar a ligar);
+   - ativos: a Página de Facebook e a conta de Instagram;
+   - permissões: `instagram_basic`, `instagram_content_publish`, `instagram_manage_insights`, `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `business_management`.
+   Copia o *Configuration ID* para `META_LOGIN_CONFIG_ID`.
+3. Em **Facebook Login for Business → Settings → Valid OAuth Redirect URIs** acrescenta `https://O-TEU-DOMINIO/api/meta/callback` (e `http://localhost:3000/api/meta/callback` para desenvolvimento).
+4. Como as contas são do teu próprio negócio, chega o Standard Access (a tua conta do Facebook tem de ter um papel na app); não precisas de App Review.
+5. Depois do deploy, em **Marca → Ligar com Facebook** fazes login na Meta, escolhes a Página e o Instagram, e a app grava as contas da marca na tabela `accounts` com o token **encriptado** (AES-256-GCM, chave `TOKEN_ENC_KEY`). A publicação e as métricas usam sempre o token da conta; sem conta ligada não se agenda.
+   - Alternativa sem browser: se definires `META_ACCESS_TOKEN` (token de um utilizador de sistema do Business Manager), aparece também **Ligar com o token do servidor**.
 
 ### 3. Variáveis de ambiente
 Copia `.env.example` para `.env.local` e preenche. Gera o `CRON_SECRET` com `openssl rand -hex 32` e a `TOKEN_ENC_KEY` com `openssl rand -base64 32` (se a perderes, tens de voltar a ligar as contas).

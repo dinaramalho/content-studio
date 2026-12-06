@@ -9,7 +9,7 @@ import { INTENTS, type Intent } from '@/lib/ai/skills'
 import { renderAndUpload } from '@/lib/assets'
 import { BRAND_COOKIE, getLearnings, getRecentHooks } from '@/lib/data'
 import { publishOne } from '@/lib/publish'
-import { accountIdsFor, connectFromServerToken } from '@/lib/accounts'
+import { accountIdsFor, connectFromServerToken, describePages } from '@/lib/accounts'
 import { supabaseAdmin } from '@/lib/supabase/admin'
 import { requireUser, supabaseServer } from '@/lib/supabase/server'
 import { lisbonLocalToUtc } from '@/lib/time'
@@ -476,10 +476,7 @@ export async function connectMetaAccounts(_: ActionState, formData: FormData): P
     if (error || !brand) return fail('Marca não encontrada.')
     const { connected, pages } = await connectFromServerToken(brand)
     if (connected.length === 0) {
-      const list = pages
-        .map((p) => `${p.name} — página ${p.id}` + (p.instagram_business_account ? ` · Instagram @${p.instagram_business_account.username ?? '?'} ${p.instagram_business_account.id}` : ' · sem Instagram ligado'))
-        .join('\n')
-      return fail(`Preenche o ID da página ou do Instagram da marca e guarda. Páginas disponíveis:\n${list}`)
+      return fail(`Preenche o ID da página ou do Instagram da marca e guarda. Páginas disponíveis:\n${describePages(pages)}`)
     }
     refresh()
     return { ok: true, message: `Ligado: ${connected.join(' · ')}` }

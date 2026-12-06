@@ -12,6 +12,8 @@ const schema = z.object({
   /** App token para o debug_token (cron de verificação dos tokens). */
   META_APP_ID: z.string().optional(),
   META_APP_SECRET: z.string().optional(),
+  /** Facebook Login for Business: ID da configuração (App Dashboard → Facebook Login for Business → Configurations). */
+  META_LOGIN_CONFIG_ID: z.string().optional(),
   META_GRAPH_VERSION: z.string().default('v26.0'),
   /** Chave AES-256-GCM dos tokens em accounts (32 bytes em base64). */
   TOKEN_ENC_KEY: z.string().min(1, 'TOKEN_ENC_KEY em falta (gera com: openssl rand -base64 32)'),
